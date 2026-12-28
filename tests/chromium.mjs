@@ -91,6 +91,46 @@ try {
   await second.close();
   await count(0);
   await panel.waitForFunction(async () => Object.keys(await chrome.storage.session.get(null)).filter(k => k.startsWith('capture:')).length === 1);
+  await click('Pause recording');
+  await first.locator('#layer').click();
+  await panel.getByLabel('Include GTM dataLayer').check();
+  await click('Start recording');
+  await first.locator('#compare').click();
+  await count(2);
+  assert.deepEqual(await panel.locator('article b').allTextContents(), ['begin_checkout', 'begin_checkout']);
+  await click('GTM');
+  assert.equal(await panel.locator('[data-provider=gtm]').count(), 1);
+  assert.equal(await panel.locator('article').count(), 1);
+  await click('GA4');
+  assert.equal(await panel.locator('[data-provider=ga4]').count(), 1);
+  await first.locator('#layer').click();
+  await count(4);
+  assert.equal(await panel.locator('article').count(), 1);
+  await first.locator('#ga4').click();
+  await count(6);
+  assert.deepEqual((await panel.locator('article b').allTextContents()).sort(),
+    ['add_to_cart', 'begin_checkout', 'view_item']);
+  await click('GTM');
+  assert.deepEqual((await panel.locator('article b').allTextContents()).sort(),
+    ['begin_checkout', 'cart_opened', 'shipping_selected']);
+  await panel.getByRole('searchbox').fill('shipping');
+  assert.equal(await panel.locator('article').count(), 1);
+  await panel.locator('article button').click();
+  assert.match(await panel.locator('pre').innerText(), /express/);
+  assert.doesNotMatch(JSON.stringify(await panel.evaluate(() => chrome.storage.session.get(null))),
+    /demo-user|example.invalid|email|G-DEMO|before_recording/);
+  await click('Clear');
+  await count(0);
+  await first.locator('#layer').click();
+  await count(2);
+  await click('Pause recording');
+  await first.locator('#layer').click();
+  await click('Start recording');
+  await first.locator('#compare').click();
+  await count(4);
+  await click('Pause recording');
+  await count(4);
+  console.log('GA4 and dataLayer passed: opt-in, independent signals, provider filters, search, pause/resume and clear.');
   console.log('Chromium passed: legacy + v2, Beacon, gzip, redaction, per-tab controls, worker restart, reload and cleanup.');
 } finally {
   await context?.close();

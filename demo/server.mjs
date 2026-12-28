@@ -7,7 +7,9 @@ export function serve() {
   const html = readFileSync(new URL('./index.html', import.meta.url));
   return createServer((req, res) => {
     if (req.headers.host !== '127.0.0.1:4173') return res.writeHead(400).end();
-    if (req.method === 'POST' && req.url === '/__eventlens/collect') {
+    const ga4 = req.url?.split('?')[0] === '/__eventlens/g/collect';
+    if ((req.method === 'POST' && req.url === '/__eventlens/collect') ||
+        (ga4 && ['GET', 'POST'].includes(req.method))) {
       req.resume();
       return res.writeHead(204).end();
     }

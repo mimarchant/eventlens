@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_BYTES, parseAmplitudePayload, readBody } from './amplitude';
-import { accepts, demoOrigin } from '../endpoints';
+import { parseAmplitudePayload } from './amplitude';
+import { MAX_BYTES, readBody } from './shared';
+import { destination, demoOrigin } from '../endpoints';
 
 const legacy = [{ event_type: 'quote_created', user_id: 'secret' }];
 const payload = { api_key: 'private', events: [{
@@ -53,13 +54,13 @@ describe('destination selection', () => {
   it('accepts ingestion endpoints', () => {
     for (const url of ['https://api.amplitude.com/', 'https://api2.amplitude.com/2/httpapi?x=1',
       'https://api.eu.amplitude.com/batch', 'https://api.amplitude.com/httpapi']) {
-      expect(accepts(url, 'https://example.org')).toBe(true);
+      expect(destination(url, 'https://example.org')).toBe('amplitude');
     }
   });
   it('rejects lookalikes, invalid paths, and unrelated loopback requests', () => {
     for (const url of ['https://notamplitude.com/batch', 'https://api2.amplitude.com/2/httpapi-other',
       'https://api2.amplitude.com.evil.test/batch', 'http://api.amplitude.com/', 'invalid',
-      demoOrigin + '/__eventlens/collect']) expect(accepts(url, 'https://example.org')).toBe(false);
-    expect(accepts(demoOrigin + '/__eventlens/collect', demoOrigin)).toBe(true);
+      demoOrigin + '/__eventlens/collect']) expect(destination(url, 'https://example.org')).toBeUndefined();
+    expect(destination(demoOrigin + '/__eventlens/collect', demoOrigin)).toBe('amplitude');
   });
 });
