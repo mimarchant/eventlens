@@ -20,6 +20,8 @@
   <h1>Capture lab</h1>
   <p>Open EventLens, select Include GTM dataLayer and start recording. Requests stay on this computer.</p>
   <section>
+    <button id="flow">Inspect checkout <small>Late · repeated · missing</small></button>
+    <button id="complete">Complete checkout <small>All 5 steps in order</small></button>
     <button id="validate">Validate a quote <small>One pass · one failure</small></button>
     <button id="compare">Compare one checkout <small>GTM + GA4 · 2 entries</small></button>
     <button id="layer">Layer only <small>Object + gtag · 2 entries</small></button>
@@ -59,6 +61,12 @@
     if (!response.ok) throw Error();
   }
   const operations = {
+    flow: async () => {
+      await post(json('landing_view'));
+      await post(json('plan_seleccionado', 'plan_seleccionado'));
+      await post(json('cotizacion_iniciada', 'pago_iniciado'));
+    },
+    complete: () => post(json('landing_view', 'cotizacion_iniciada', 'plan_seleccionado', 'datos_completados', 'pago_iniciado')),
     validate: () => {
       const good = sample('cotizacion_iniciada');
       const bad = sample('cotizacion_iniciada');

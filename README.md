@@ -1,4 +1,4 @@
-# EventLens 0.5.0
+# EventLens 0.6.0
 
 Inspect Amplitude and GA4 requests alongside Google Tag Manager data layer events in a Chrome side panel. The extension runs without accounts, telemetry, or a backend.
 
@@ -19,6 +19,33 @@ In `chrome://extensions`, enable **Developer mode**, select **Load unpacked** an
 2. Optionally enable **Include GTM dataLayer** before starting. Press **Start recording**, then interact with the page. Reload after starting to include page-load events.
 3. Filter by **All**, **Amplitude**, **GA4** or **GTM**. Expand an event to inspect the filtered JSON. Search matches event names. **Clear** removes the current history and keeps the recording state.
 4. Use **Pause recording** to stop. Closing the panel leaves network recording on for that tab. Layer sampling requires the panel to be open on that tab. Click the toolbar icon again for each new site or tab.
+
+## Inspect an event flow
+
+Open **Flow inspector** while paused. Choose **New flow** or use **From tracking plan** to copy the order of two or more existing rules. Enter 2–30 steps, move them with the arrows and choose **Apply flow**. Each step needs a unique provider and exact event name. A GTM entry and a GA4 hit with the same name can occupy different steps. Flow checks run independently of search, grouping and property validation.
+
+1. Start recording and perform one journey. The numbered path shows expected steps. **Capture order** shows matching observations in arrival order. Events outside the flow are ignored.
+2. Pause to see which steps were **Not seen**. A step first observed after a later step is **Out of order**. Subsequent observations count as repeats without changing the first observation. Repeats can be intentional. A GTM step without any layer sampling is **Not sampled**.
+3. **Export flow QA** downloads a JSON summary of the full run and the last 100 matches including step numbers, repeat flags and time gaps. It reports how many older observations were omitted. It excludes raw parameters, page origins, IDs and absolute timestamps. Review custom names before sharing.
+4. **Save locally** remembers a named definition on this device across browser restarts. Choose it under **Saved flows**, load it, then apply it. Deleting a saved copy leaves the active run alone. **Detach flow** removes the active run without deleting the saved template.
+
+Pause and resume continue the run. **Clear** resets the run and the tracking validator while retaining their definitions. Applying a flow starts fresh counts for future observations. Run statistics live in tab session storage and outlast activity list eviction. A change of origin, closing the tab or restarting Chrome ends the run.
+
+Times measure the gap between consecutive matching captures, including pauses. Events in a single batch may share a timestamp and appear in payload order. A dash indicates no previous observation or a clock reversal. Layer sampling and upload batching can affect observed order. Confirm suspected tracking issues on the site.
+
+### Try the insurance checkout
+
+Run `npm run demo` and open http://127.0.0.1:4173. Select **Use demo flow**, **Apply flow**, then **Start recording**. Click **Inspect checkout** once, wait for five captures and pause.
+
+| Expected step | Result |
+| --- | --- |
+| 1. `landing_view` | Seen |
+| 2. `cotizacion_iniciada` | Out of order, first observed after step 3 |
+| 3. `plan_seleccionado` | Seen twice |
+| 4. `datos_completados` | Not seen |
+| 5. `pago_iniciado` | Seen |
+
+Choose **Clear**, start recording again and click **Complete checkout**. All five steps should appear in order.
 
 ## Validate a tracking plan
 
@@ -69,6 +96,8 @@ Run `npm run demo` and open http://127.0.0.1:4173 in two tabs. In the first tab 
 
 | Control | Expected entries |
 | --- | --- |
+| Inspect checkout | Five Amplitude events in step order 1, 3, 3, 2, 5 |
+| Complete checkout | Five Amplitude events in expected order |
 | Validate a quote | Two Amplitude entries with different property types |
 | Compare one checkout | One GTM entry and one GA4 request named `begin_checkout` |
 | Layer only | Two GTM entries, one object and one gtag command |

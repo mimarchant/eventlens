@@ -1,3 +1,4 @@
+import { beginFlow, parseFlow } from '../core/flow';
 import { beginValidation, parsePlan, rulesFor } from '../core/tracking';
 import { defineBackground } from 'wxt/utils/define-background';
 import { parseAmplitude } from '../core/adapters/amplitude';
@@ -61,7 +62,7 @@ export default defineBackground(() => {
 
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.url !== chrome.runtime.getURL('sidepanel.html') ||
-        !Number.isInteger(message?.tabId) || !['START', 'PAUSE', 'CLEAR', 'SAMPLE', 'PLAN'].includes(message.type)) return;
+        !Number.isInteger(message?.tabId) || !['START', 'PAUSE', 'CLEAR', 'SAMPLE', 'PLAN', 'FLOW'].includes(message.type)) return;
     const { type, tabId, origin } = message;
     void enqueue(tabId, async () => {
       const tab = await chrome.tabs.get(tabId);
@@ -72,14 +73,21 @@ export default defineBackground(() => {
         if (message.plan === null) delete session.validation;
         else session.validation = beginValidation(parsePlan(message.plan));
       }
+      if (type === 'FLOW') {
+        if (session.recording) throw Error('Pause before changing the flow');
+        if (message.flow === null) delete session.flow;
+        else session.flow = beginFlow(parseFlow(message.flow));
+      }
       if (type === 'START') {
         session.includeLayer = message.includeLayer === true;
         session.recording = true;
       }
       if (type === 'CLEAR') {
         session.events = [];
+        if (session.flow) session.flow = beginFlow(session.flow.definition);
         if (session.validation) session.validation = beginValidation(session.validation.plan);
       }
+      if (session.flow && session.recording) session.flow.started = true;
       if (session.validation && session.recording) session.validation.started = true;
       if (type === 'SAMPLE' && (!session.recording || !session.includeLayer)) {
         respond({ ok: true });
@@ -89,6 +97,7 @@ export default defineBackground(() => {
         const previous = type === 'SAMPLE' || type === 'PAUSE' ? session.cursor : undefined;
         try {
           const { cursor, events } = await sampleLayer(tabId, origin, previous, rulesFor(session.validation?.plan, 'gtm'));
+          if (session.flow) session.flow.sampledLayer = true;
           if (session.validation) session.validation.sampledLayer = true;
           if (type === 'SAMPLE' && !events.length && previous?.index === cursor.index &&
               previous.documentTime === cursor.documentTime && previous.lastId === cursor.lastId) {

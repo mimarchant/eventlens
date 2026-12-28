@@ -1,3 +1,4 @@
+import type { FlowRun } from './flow';
 import type { ObservedType, Validation } from './tracking';
 
 export interface ParsedEvent {
@@ -33,6 +34,7 @@ export interface Session {
   includeLayer?: boolean;
   cursor?: LayerCursor;
   validation?: Validation;
+  flow?: FlowRun;
 }
 
 export const sessionKey = (tabId: number) => 'capture:' + tabId;
