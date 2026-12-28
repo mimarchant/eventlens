@@ -1,5 +1,8 @@
+import type { ObservedType, Validation } from './tracking';
+
 export interface ParsedEvent {
   name: string;
+  fieldTypes?: Record<string, ObservedType>;
   properties: Record<string, string | number | boolean>;
 }
 
@@ -29,6 +32,7 @@ export interface Session {
   events: AnalyticsEvent[];
   includeLayer?: boolean;
   cursor?: LayerCursor;
+  validation?: Validation;
 }
 
 export const sessionKey = (tabId: number) => 'capture:' + tabId;

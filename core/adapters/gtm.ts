@@ -1,3 +1,5 @@
+import type { Rule, ObservedType } from '../../types/tracking';
+import { fieldKeys } from '../tracking';
 import type { LayerCursor, ParsedEvent } from '../../types/analytics';
 import { allowed, normalize, record } from './shared';
 
@@ -6,7 +8,7 @@ type Snapshot = { cursor: LayerCursor; events: LayerEvent[] };
 
 // Chrome serializes this function into the main frame. Keep it self-contained.
 // Read only own data properties. Never call push, install hooks or invoke getters.
-export function snapshot(origin: string, previous: LayerCursor | null, keys: string[]): Snapshot | null {
+export function snapshot(origin: string, previous: LayerCursor | null, keys: string[], typeKeys: string[] = []): Snapshot | null {
   if (location.origin !== origin) return null;
   function own(target: unknown, key: string): unknown {
     if (!target || typeof target !== 'object') return;
@@ -47,17 +49,28 @@ export function snapshot(origin: string, previous: LayerCursor | null, keys: str
       if (typeof value === 'string') properties[key] = value.slice(0, 256);
       else if (typeof value === 'boolean' || typeof value === 'number') properties[key] = value;
     }
-    events.push({ name: name.slice(0, 256), properties, format: command ? 'gtag' : 'Object' });
+    const event: LayerEvent = { name: name.slice(0, 256), properties, format: command ? 'gtag' : 'Object' };
+    if (typeKeys.length) {
+      event.fieldTypes = {};
+      for (const key of typeKeys) {
+        const value = own(source, key);
+        event.fieldTypes[key] = value === undefined ? 'missing' : value === null ? 'null'
+          : Array.isArray(value) ? 'array' : typeof value === 'object' ? 'object'
+          : typeof value === 'boolean' ? 'boolean' : typeof value === 'string' ? 'string'
+          : typeof value === 'number' && Number.isFinite(value) ? 'number' : 'invalid';
+      }
+    }
+    events.push(event);
   }
   return { cursor, events };
 }
 
-export async function sampleLayer(tabId: number, origin: string, previous?: LayerCursor): Promise<Snapshot> {
+export async function sampleLayer(tabId: number, origin: string, previous?: LayerCursor, rules: Rule[] = []): Promise<Snapshot> {
   const [frame] = await chrome.scripting.executeScript({
     target: { tabId, frameIds: [0] },
     world: 'MAIN',
     func: snapshot,
-    args: [origin, previous ?? null, allowed],
+    args: [origin, previous ?? null, allowed, fieldKeys(rules)],
   });
   // Treat all values returned from a page as untrusted.
   const data = frame?.result;
@@ -71,7 +84,17 @@ export async function sampleLayer(tabId: number, origin: string, previous?: Laye
   for (const event of data.events.slice(-300)) {
     if (!record(event)) continue;
     const value = normalize(event.name, event.properties);
-    if (value) events.push({ ...value, format: event.format === 'gtag' ? 'gtag' : 'Object' });
+    if (!value) continue;
+    const rule = rules.find(item => item.name === value.name);
+    if (rule?.fields.length) {
+      const kinds: ObservedType[] = ['missing', 'string', 'number', 'boolean', 'object', 'array', 'null', 'invalid'];
+      value.fieldTypes = {};
+      for (const { key } of rule.fields) {
+        const kind = event.fieldTypes?.[key];
+        value.fieldTypes[key] = kind && kinds.includes(kind) ? kind : 'invalid';
+      }
+    }
+    events.push({ ...value, format: event.format === 'gtag' ? 'gtag' : 'Object' });
   }
   return { cursor, events };
 }

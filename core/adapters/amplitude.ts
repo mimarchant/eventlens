@@ -1,7 +1,12 @@
+import type { Rule } from '../../types/tracking';
 import type { ParsedEvent } from '../../types/analytics';
 import { MAX_BYTES, normalize, record } from './shared';
 
 export function parseAmplitudePayload(input: unknown): ParsedEvent[] {
+  return parseAmplitude(input, []);
+}
+
+export function parseAmplitude(input: unknown, rules: Rule[]): ParsedEvent[] {
   try {
     let data = input;
     if (typeof data === 'string') {
@@ -18,7 +23,7 @@ export function parseAmplitudePayload(input: unknown): ParsedEvent[] {
     const result: ParsedEvent[] = [];
     for (const event of events.slice(-300)) {
       if (!record(event)) continue;
-      const parsed = normalize(event.event_type, event.event_properties);
+      const parsed = normalize(event.event_type, event.event_properties, rules);
       if (parsed) result.push(parsed);
     }
     return result;

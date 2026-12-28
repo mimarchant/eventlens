@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { once } from 'node:events';
@@ -165,6 +166,59 @@ try {
   await click('Clear');
   await count(0);
   assert.equal(await panel.locator('article').count(), 0);
+  // Test the actual edit, file import and browser download paths.
+  async function exported(button, filename) {
+    const pending = panel.waitForEvent('download');
+    await click(button);
+    const download = await pending;
+    assert.equal(download.suggestedFilename(), filename);
+    return JSON.parse(await readFile(await download.path(), 'utf8'));
+  }
+  const validator = panel.locator('.validator');
+  await validator.locator('summary').click();
+  await click('Create plan');
+  await panel.getByLabel('Event name').fill('cotizacion_iniciada');
+  await click('Add property');
+  await panel.getByLabel('Property name').fill('step');
+  await panel.getByLabel('Expected type').selectOption('number');
+  await click('Apply plan');
+  await validator.getByText('Ready', { exact: true }).waitFor();
+  const saved = await exported('Export plan', 'eventlens-plan.json');
+  assert.deepEqual(saved, { version: 1, events: [
+    { provider: 'amplitude', name: 'cotizacion_iniciada', fields: [{ key: 'step', type: 'number' }] },
+  ] });
+  const upload = validator.locator('input[type=file]');
+  await upload.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+  await validator.getByRole('alert').waitFor();
+  assert.equal(await validator.locator('.rule').count(), 1);
+  await upload.setInputFiles(resolve('demo/tracking-plan.json'));
+  await click('Apply plan');
+  await validator.locator('.rule').nth(3).waitFor();
+  assert.deepEqual(await exported('Export plan', 'eventlens-plan.json'),
+    JSON.parse(await readFile('demo/tracking-plan.json', 'utf8')));
+  await click('Start recording');
+  await first.locator('#validate').click();
+  await count(2);
+  await first.locator('#compare').click();
+  await count(4);
+  await validator.getByText('4 checked · 1 failed · 0 not seen', { exact: true }).waitFor();
+  assert.equal(await validator.getByText('Passed', { exact: true }).count(), 2);
+  await click('Pause recording');
+  await validator.getByText('4 checked · 1 failed · 1 not seen', { exact: true }).waitFor();
+  await validator.getByText('missing × 1', { exact: true }).waitFor();
+  const qa = await exported('Export QA report', 'eventlens-qa.json');
+  assert.deepEqual(qa.events.map(row => row.status), ['Failed', 'Passed', 'Passed', 'Not seen']);
+  assert.deepEqual(qa.events[0].fields[2].observed, { number: 1, string: 1 });
+  assert.doesNotMatch(JSON.stringify(qa), /demo-product|127\.0\.0\.1|continue|demo-user|example.invalid|timestamp/);
+  assert.doesNotMatch(JSON.stringify(await panel.evaluate(() => chrome.storage.session.get(null))), /demo-product|demo-user|example.invalid/);
+  await click('Clear');
+  await count(0);
+  assert.equal(await validator.getByText('Ready', { exact: true }).count(), 4);
+  await click('Edit plan');
+  for (let i = 0; i < 4; i++) await validator.getByRole('button', { name: 'Remove event' }).first().click();
+  await click('Remove plan and counts');
+  await validator.getByText('Set up a plan').waitFor();
+  console.log('Validator passed: editor, JSON round trip, invalid import, three providers, missing events, QA privacy and reset.');
   console.log('Duplicate checks passed: Amplitude burst, property comparison, filters and saved window.');
   console.log('GA4 and dataLayer passed: opt-in, independent signals, provider filters, search, pause/resume and clear.');
   console.log('Chromium passed: legacy + v2, Beacon, gzip, redaction, per-tab controls, worker restart, reload and cleanup.');
