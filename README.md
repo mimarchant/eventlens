@@ -1,4 +1,4 @@
-# EventLens 0.3.0
+# EventLens 0.4.0
 
 Inspect Amplitude and GA4 requests alongside Google Tag Manager data layer events in a Chrome side panel. The extension runs without accounts, telemetry, or a backend.
 
@@ -20,6 +20,15 @@ In `chrome://extensions`, enable **Developer mode**, select **Load unpacked** an
 3. Filter by **All**, **Amplitude**, **GA4** or **GTM**. Expand an event to inspect the filtered JSON. Search matches event names. **Clear** removes the current history and keeps the recording state.
 4. Use **Pause recording** to stop. Closing the panel leaves network recording on for that tab. Layer sampling requires the panel to be open on that tab. Click the toolbar icon again for each new site or tab.
 
+## Investigate repeated events
+
+**Group within** uses a 500 ms window by default. Select 100–5000 ms to regroup existing observations, or **Off** to see every entry separately. Only the window preference is saved in chrome.storage.local. **Repeats only** hides single observations. The event total always counts individual captures for the tab.
+
+- Each group starts with the earliest matching observation and includes observations through the end of that window. Later observations start a new group. Matching requires the same provider, source and case-sensitive event name. Redacted names stay separate. GTM and GA4 remain separate even when the names match.
+- **High volume** means at least 10 captures in one group. **Possible duplicates** counts extra copies of each set of matching visible properties, including value types. Empty property sets and sets containing redacted values are excluded from this count. A repeated name alone is still grouped.
+- Open a group to compare the first and last captures. Change **Event A** or **Compare with** to inspect other entries, including different providers when both are visible under **All**. The table distinguishes added, removed, changed and unchanged fields. Expand either JSON view for the capture format and metadata.
+- These are clues for investigating repeated handlers or retries. The extension cannot prove that a user action fired twice. Filtered fields can hide differences. Network batches and dataLayer samples can assign one capture time to many events.
+
 ## Local capture lab
 
 Run `npm run demo` and open http://127.0.0.1:4173 in two tabs. In the first tab select **Include GTM dataLayer** and start recording. Try each button once.
@@ -29,6 +38,7 @@ Run `npm run demo` and open http://127.0.0.1:4173 in two tabs. In the first tab 
 | Compare one checkout | One GTM entry and one GA4 request named `begin_checkout` |
 | Layer only | Two GTM entries, one object and one gtag command |
 | GA4 batch | Two GA4 events from a single request |
+| Amplitude burst | 101 entries in one group, 99 possible duplicates and a change from `continue` to `back` on the last entry |
 | Both Amplitude formats | One legacy XHR event and two JSON events |
 | Page exit and Compressed JSON | One Amplitude event each |
 
