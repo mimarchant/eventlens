@@ -24,6 +24,7 @@
     <button id="layer">Layer only <small>Object + gtag · 2 entries</small></button>
     <button id="ga4">GA4 batch <small>POST · 2 entries</small></button>
     <button id="both">Both Amplitude formats <span>3 events</span></button>
+    <button id="burst">Amplitude burst <small>101 events · 1 changed button</small></button>
     <button id="legacy">Legacy form <small>XHR · 1 event</small></button>
     <button id="v2">Browser v2 batch <small>Fetch · 2 events</small></button>
     <button id="beacon">Page exit <small>Beacon · 1 event</small></button>
@@ -66,6 +67,11 @@
       gtag('event', 'shipping_selected', { action: 'express' });
     },
     ga4: () => sendGA4(gaUrl, { method: 'POST', body: 'en=view_item&ep.section=shop\nen=add_to_cart&ep.button_name=add' }),
+    burst: () => {
+      const events = Array.from({ length: 101 }, () => sample('button_clicked'));
+      events[100].event_properties.button_name = 'back';
+      return post(JSON.stringify({ events }));
+    },
     legacy, v2,
     both: async () => { await legacy(); await v2(); },
     beacon: () => { if (!navigator.sendBeacon(url, json('page_exit'))) throw Error(); },

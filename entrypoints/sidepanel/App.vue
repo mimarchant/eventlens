@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import EventDetails from './EventDetails.vue';
+import { burstSize, groupEvents, windows } from '../../core/analysis';
 import { forOrigin } from '../../core/session';
 import { labels, sessionKey, type Provider, type Session } from '../../types/analytics';
 
@@ -14,11 +16,37 @@ const providers: Provider[] = ['amplitude', 'ga4', 'gtm'];
 const filter = ref<Provider | 'all'>('all');
 const includeLayer = ref(false);
 const layerError = ref(false);
+const windowMs = ref(500);
+const repeatsOnly = ref(false);
+const preferenceError = ref(false);
 const activity = computed(() => session.value.events.filter(e =>
   (filter.value === 'all' || e.provider === filter.value) &&
-  e.name.toLowerCase().includes(search.value.trim().toLowerCase())).reverse());
+  e.name.toLowerCase().includes(search.value.trim().toLowerCase())));
+const groups = computed(() => groupEvents(activity.value, windowMs.value));
+const rows = computed(() => repeatsOnly.value ? groups.value.filter(g => g.events.length > 1) : groups.value);
 const unique = computed(() => new Set(session.value.events.map(e => e.name)).size);
 let generation = 0;
+
+async function restoreWindow() {
+  try {
+    const { repeatWindow } = await chrome.storage.local.get('repeatWindow');
+    if (windows.includes(repeatWindow)) windowMs.value = repeatWindow;
+  } catch {
+    preferenceError.value = true;
+  }
+}
+
+async function changeWindow(event: Event) {
+  selected.value = '';
+  windowMs.value = Number((event.target as HTMLSelectElement).value);
+  if (!windowMs.value) repeatsOnly.value = false;
+  try {
+    await chrome.storage.local.set({ repeatWindow: windowMs.value });
+    preferenceError.value = false;
+  } catch {
+    preferenceError.value = true;
+  }
+}
 
 async function sync() {
   const request = ++generation;
@@ -30,6 +58,7 @@ async function sync() {
   if (tabId.value !== tab?.id || origin !== session.value.origin) {
     selected.value = search.value = error.value = '';
     filter.value = 'all';
+    repeatsOnly.value = false;
     includeLayer.value = state.includeLayer === true;
     layerError.value = false;
   }
@@ -48,6 +77,7 @@ async function send(type: 'START' | 'PAUSE' | 'CLEAR') {
     if (type === 'CLEAR') {
       selected.value = search.value = '';
       filter.value = 'all';
+      repeatsOnly.value = false;
     }
   } catch {
     error.value = 'Could not update this tab. Click the EventLens toolbar icon and try again.';
@@ -85,6 +115,7 @@ function accessChanged(message: { type?: string }) {
 }
 function refresh() { void sync(); }
 onMounted(() => {
+  void restoreWindow();
   timer = window.setInterval(sample, 800);
   chrome.tabs.onActivated.addListener(refresh);
   chrome.tabs.onUpdated.addListener(tabChanged);
@@ -132,16 +163,35 @@ onUnmounted(() => {
           :class="id" @click="filter = id">{{ labels[id] }}</button>
       </nav>
       <input v-model="search" type="search" aria-label="Search events" placeholder="Search events" />
-      <h2>Activity <span>{{ activity.length }}</span></h2>
-      <p v-if="!activity.length" class="empty">
-        {{ search ? 'No matching events.' : filter === 'gtm' && !includeLayer ? 'Enable dataLayer before starting a recording.' : session.recording ? 'Waiting for events from this tab.' : 'Start recording to inspect events from this tab.' }}
+      <div class="settings">
+        <label>Group within
+          <select :value="windowMs" @change="changeWindow">
+            <option v-for="ms in windows" :key="ms" :value="ms">{{ ms ? ms + ' ms' : 'Off' }}</option>
+          </select>
+        </label>
+        <label class="layer"><input v-model="repeatsOnly" type="checkbox" :disabled="!windowMs" />Repeats only</label>
+      </div>
+      <p v-if="preferenceError" role="alert">Cannot access the saved time window. Changes apply here only.</p>
+      <h2>Activity <span>{{ rows.length }} {{ rows.length === 1 ? 'row' : 'rows' }}</span></h2>
+      <p v-if="!rows.length" class="empty">
+        {{ repeatsOnly ? 'No repetitions in this window.' : search ? 'No matching events.' : filter === 'gtm' && !includeLayer ? 'Enable dataLayer before starting a recording.' : session.recording ? 'Waiting for events from this tab.' : 'Start recording to inspect events from this tab.' }}
       </p>
-      <article v-for="event in activity" :key="event.id">
-        <button class="event" :data-provider="event.provider" :aria-expanded="selected === event.id" @click="selected = selected === event.id ? '' : event.id">
-          <span class="row"><b>{{ event.name }}</b><time>{{ new Date(event.timestamp).toLocaleTimeString() }}</time></span>
-          <small><span :class="event.provider">{{ labels[event.provider] }}</span> · {{ event.transport }} · {{ event.format }}{{ event.source === 'demo' ? ' · Demo' : '' }}</small>
+      <article v-for="group in rows" :key="group.first.id">
+        <button class="event" :data-provider="group.first.provider" :aria-expanded="selected === group.first.id"
+          @click="selected = selected === group.first.id ? '' : group.first.id">
+          <span class="row"><b>{{ group.first.name }}</b><time>{{ new Date(group.latest.timestamp).toLocaleTimeString() }}</time></span>
+          <small>
+            <span :class="group.first.provider">{{ labels[group.first.provider] }}</span>
+            <template v-if="group.events.length === 1"> · {{ group.first.transport }} · {{ group.first.format }}</template>
+            <template v-else> · {{ group.events.length }} events · {{ group.latest.timestamp - group.first.timestamp }} ms</template>
+            {{ group.first.source === 'demo' ? ' · Demo' : '' }}
+          </small>
+          <span v-if="group.duplicates || group.events.length >= burstSize" class="warning">
+            <span v-if="group.events.length >= burstSize">High volume</span>
+            <span v-if="group.duplicates">{{ group.duplicates }} possible {{ group.duplicates === 1 ? 'duplicate' : 'duplicates' }}</span>
+          </span>
         </button>
-        <pre v-if="selected === event.id">{{ JSON.stringify(event, null, 2) }}</pre>
+        <EventDetails v-if="selected === group.first.id" :group="group" :activity="activity" />
       </article>
     </template>
     <footer>v{{ version }} · Last 300 events per tab. Network capture continues with the panel closed. The active tab’s dataLayer is sampled while the panel is open.</footer>
