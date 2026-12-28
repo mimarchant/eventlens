@@ -19,6 +19,6 @@ export function serve() {
   }).listen(4173, '127.0.0.1');
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   serve().once('listening', () => console.log('EventLens demo on ' + origin));
 }

@@ -24,16 +24,22 @@ try {
   const first = await context.newPage();
   const second = await context.newPage();
   async function activate(page) {
-    await page.goto(origin);
+    // CDP exposes separate page and tab targets. The action needs the latter.
+    await page.goto(origin + (page === first ? '/#first' : '/#second'));
     await page.bringToFront();
-    const cdp = await context.newCDPSession(page);
-    const { targetInfo } = await cdp.send('Target.getTargetInfo');
-    await browser.send('Extensions.triggerAction', { id, targetId: targetInfo.targetId });
-    await cdp.detach();
+    const { targetInfos } = await browser.send('Target.getTargets', { filter: [{ type: 'tab' }] });
+    const tab = targetInfos.find(t => t.type === 'tab' && t.url === page.url());
+    assert.ok(tab, 'No tab target for ' + page.url() + ' in ' + JSON.stringify(targetInfos.map(t => t.url)));
+    await browser.send('Extensions.triggerAction', { id, targetId: tab.targetId });
     await panel.getByText(origin, { exact: true }).waitFor();
   }
   async function count(expected) {
-    await panel.waitForFunction(n => document.querySelector('[data-count]')?.textContent === String(n), expected);
+    try {
+      await panel.waitForFunction(n => document.querySelector('[data-count]')?.textContent === String(n), expected);
+    } catch (error) {
+      console.error('Expected', expected, 'events. Panel text:', await panel.locator('main').textContent());
+      throw error;
+    }
   }
   const click = name => panel.getByRole('button', { name, exact: true }).click();
   await activate(first);
@@ -60,6 +66,21 @@ try {
   await second.getByText(/v2 dispatched/).waitFor();
   await first.bringToFront();
   await count(5);
+  // Stop the worker in this isolated profile and let the next upload wake it.
+  const cdp = await context.newCDPSession(first);
+  await cdp.send('ServiceWorker.enable');
+  const stopped = new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(Error('Extension worker did not stop')), 10000);
+    cdp.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+      if (versions.some(v => v.scriptURL === worker.url() && v.runningStatus === 'stopped')) {
+        clearTimeout(timer);
+        done();
+      }
+    });
+  });
+  await cdp.send('ServiceWorker.stopAllWorkers');
+  await stopped;
+  await cdp.detach();
   await first.reload();
   await first.locator('#legacy').click();
   await count(6);
@@ -70,7 +91,7 @@ try {
   await second.close();
   await count(0);
   await panel.waitForFunction(async () => Object.keys(await chrome.storage.session.get(null)).filter(k => k.startsWith('capture:')).length === 1);
-  console.log('Chromium passed: legacy + v2, Beacon, gzip, redaction, per-tab controls, reload and cleanup.');
+  console.log('Chromium passed: legacy + v2, Beacon, gzip, redaction, per-tab controls, worker restart, reload and cleanup.');
 } finally {
   await context?.close();
   server.close();
