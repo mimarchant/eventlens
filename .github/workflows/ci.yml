@@ -15,3 +15,20 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts
+      - name: Report dependency advisories
+        run: npm audit --json > npm-audit.json || true
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit
+          path: npm-audit.json
+      - name: Check production dependencies
+        run: npm audit --omit=dev --audit-level=high
