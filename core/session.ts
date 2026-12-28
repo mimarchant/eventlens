@@ -1,3 +1,4 @@
+import { advanceFlow } from './flow';
 import { validateBatch } from './tracking';
 import type { AnalyticsEvent, Session } from '../types/analytics';
 
@@ -10,6 +11,7 @@ export function append(session: Session, origin: string, batch: AnalyticsEvent[]
   if (!session.recording || session.origin !== origin || batch.length === 0) return session;
   const updated = { ...session, events: [...session.events, ...batch].slice(-300) };
   if (session.validation) updated.validation = validateBatch(session.validation, batch);
+  if (session.flow) updated.flow = advanceFlow(session.flow, batch);
   return updated;
 }
 

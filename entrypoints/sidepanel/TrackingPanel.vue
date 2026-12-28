@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { download } from './download';
 import { computed, ref } from 'vue';
 import { labels, type Session } from '../../types/analytics';
 import { fieldTypes, type Plan, type Rule } from '../../types/tracking';
@@ -51,14 +52,6 @@ async function importPlan() {
   }
 }
 
-function download(name: string, data: unknown) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
 </script>
 
 <template>
