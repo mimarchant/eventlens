@@ -1,11 +1,22 @@
-export interface AnalyticsEvent {
+export interface ParsedEvent {
+  name: string;
+  properties: Record<string, string | number | boolean>;
+}
+
+export interface AnalyticsEvent extends ParsedEvent {
   id: string;
   provider: 'amplitude';
-  name: string;
   timestamp: number;
-  tabId: number;
-  url: string;
-  properties: Record<string, unknown>;
   status: 'captured';
-  source: 'network';
+  source: 'network' | 'demo';
+  transport: 'Beacon' | 'Fetch / XHR';
+  format: 'Legacy form' | 'JSON';
 }
+
+export interface Session {
+  origin: string;
+  recording: boolean;
+  events: AnalyticsEvent[];
+}
+
+export const sessionKey = (tabId: number) => 'capture:' + tabId;
