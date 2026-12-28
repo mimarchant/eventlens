@@ -1,9 +1,10 @@
+import type { Rule, ObservedType } from '../../types/tracking';
 import type { ParsedEvent } from '../../types/analytics';
 
 export const MAX_BYTES = 1024 * 1024;
 export const allowed = ['button_name', 'section', 'page', 'event_category', 'action', 'label'];
 
-function clean(value: string) {
+export function clean(value: string) {
   const text = value.trim().split(/[?#]/, 1)[0] ?? '';
   if (/@|\b\d{7,}\b|\b(?:bearer|token|password|secret)\b|[a-z0-9_-]{32,}/i.test(text)) {
     return '[redacted]';
@@ -15,7 +16,19 @@ export function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function normalize(rawName: unknown, raw: unknown): ParsedEvent | undefined {
+function observed(raw: unknown, key: string): ObservedType {
+  if (!record(raw) || !Object.hasOwn(raw, key)) return 'missing';
+  const value = raw[key];
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  if (typeof value === 'object') return 'object';
+  if (typeof value === 'number' && Number.isFinite(value)) return 'number';
+  if (typeof value === 'string') return 'string';
+  if (typeof value === 'boolean') return 'boolean';
+  return 'invalid';
+}
+
+export function normalize(rawName: unknown, raw: unknown, rules: Rule[] = []): ParsedEvent | undefined {
   if (typeof rawName !== 'string') return;
   const name = clean(rawName);
   if (!name) return;
@@ -29,7 +42,10 @@ export function normalize(rawName: unknown, raw: unknown): ParsedEvent | undefin
       }
     }
   }
-  return { name, properties };
+  const rule = rules.find(item => item.name === name);
+  if (!rule?.fields.length) return { name, properties };
+  const fieldTypes = Object.fromEntries(rule.fields.map(({ key }) => [key, observed(raw, key)]));
+  return { name, properties, fieldTypes };
 }
 
 // Keep both the compressed input and the expanded body bounded.

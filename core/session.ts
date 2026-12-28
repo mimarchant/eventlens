@@ -1,3 +1,4 @@
+import { validateBatch } from './tracking';
 import type { AnalyticsEvent, Session } from '../types/analytics';
 
 export function forOrigin(session: Session | undefined, origin: string): Session {
@@ -7,7 +8,9 @@ export function forOrigin(session: Session | undefined, origin: string): Session
 
 export function append(session: Session, origin: string, batch: AnalyticsEvent[]): Session {
   if (!session.recording || session.origin !== origin || batch.length === 0) return session;
-  return { ...session, events: [...session.events, ...batch].slice(-300) };
+  const updated = { ...session, events: [...session.events, ...batch].slice(-300) };
+  if (session.validation) updated.validation = validateBatch(session.validation, batch);
+  return updated;
 }
 
 // Serialize reads and writes within a tab, including pause, clear and tab removal.

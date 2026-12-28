@@ -20,6 +20,7 @@
   <h1>Capture lab</h1>
   <p>Open EventLens, select Include GTM dataLayer and start recording. Requests stay on this computer.</p>
   <section>
+    <button id="validate">Validate a quote <small>One pass · one failure</small></button>
     <button id="compare">Compare one checkout <small>GTM + GA4 · 2 entries</small></button>
     <button id="layer">Layer only <small>Object + gtag · 2 entries</small></button>
     <button id="ga4">GA4 batch <small>POST · 2 entries</small></button>
@@ -58,9 +59,16 @@
     if (!response.ok) throw Error();
   }
   const operations = {
+    validate: () => {
+      const good = sample('cotizacion_iniciada');
+      const bad = sample('cotizacion_iniciada');
+      Object.assign(good.event_properties, { product: 'demo-product', step: 1, renewal: false });
+      Object.assign(bad.event_properties, { step: '1', renewal: false });
+      return post(JSON.stringify({ events: [good, bad] }));
+    },
     compare: () => {
-      window.dataLayer.push({ event: 'begin_checkout', section: 'cart', email: 'example@example.invalid' });
-      return sendGA4(gaUrl + '&en=begin_checkout&ep.section=cart');
+      window.dataLayer.push({ event: 'begin_checkout', section: 'cart', step: 2, email: 'example@example.invalid' });
+      return sendGA4(gaUrl + '&en=begin_checkout&ep.section=cart&epn.step=2');
     },
     layer: () => {
       window.dataLayer.push({ event: 'cart_opened', user_id: 'demo-user' });

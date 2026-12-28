@@ -1,4 +1,4 @@
-# EventLens 0.4.0
+# EventLens 0.5.0
 
 Inspect Amplitude and GA4 requests alongside Google Tag Manager data layer events in a Chrome side panel. The extension runs without accounts, telemetry, or a backend.
 
@@ -20,6 +20,40 @@ In `chrome://extensions`, enable **Developer mode**, select **Load unpacked** an
 3. Filter by **All**, **Amplitude**, **GA4** or **GTM**. Expand an event to inspect the filtered JSON. Search matches event names. **Clear** removes the current history and keeps the recording state.
 4. Use **Pause recording** to stop. Closing the panel leaves network recording on for that tab. Layer sampling requires the panel to be open on that tab. Click the toolbar icon again for each new site or tab.
 
+## Validate a tracking plan
+
+Open **Tracking validator** while paused. Use **Create plan** to add an event name and provider. Add required properties and select their expected types, or leave the list empty to check only that the event occurs. Use **Import plan** to preview a JSON file in the editor. **Apply plan** starts fresh counts for future captures in this tab and leaves the activity list intact. A failed import leaves the active plan unchanged.
+
+1. Run `npm run demo` and open http://127.0.0.1:4173. Import [the example plan](demo/tracking-plan.json) and apply it.
+2. Enable **Include GTM dataLayer**, start recording, then click **Validate a quote** and **Compare one checkout** once each. Wait for four captures. One quote lacks `product` and uses a string for `step`. It counts as one failure with two field issues. GTM and GA4 count as separate rules.
+3. Pause. Expect **4 checked · 1 failed · 1 not seen**. The unmatched `quote_completed` rule is now marked **Not seen**. Resume and click **Both Amplitude formats** to satisfy it.
+4. Choose **Export QA report** to download JSON containing rule names, expected types, observed type counts and outcomes. It omits captured values, URLs, identifiers and timestamps. Review rule names before sharing. **Export plan** saves a reusable plan. To remove a plan, edit it, remove all rules and confirm **Remove plan and counts**.
+
+### Plan format and limits
+
+```json
+{
+  "version": 1,
+  "events": [
+    {
+      "provider": "amplitude",
+      "name": "cotizacion_iniciada",
+      "fields": [
+        { "key": "product", "type": "string" },
+        { "key": "step", "type": "number" },
+        { "key": "renewal", "type": "boolean" }
+      ]
+    }
+  ]
+}
+```
+
+- Import up to 64 KiB, 30 unique provider/name pairs, 12 fields per event and 40 distinct keys. Providers are `amplitude`, `ga4` and `gtm`. Matching is exact and case-sensitive after normalization. Use top-level keys starting with a letter and up to 40 ASCII letters, digits or underscores. Sensitive and reserved names are restricted.
+- Fields support `string`, `number` and `boolean` without conversion. Null, arrays and objects count as type mismatches. GA4 Collect uses `ep.` for strings and `epn.` for numbers. Unlisted events and extra properties do not cause failures.
+- Property checks use type information before value redaction. Additional keys retain only their types for matching rules. Custom values stay out of history and property comparison. For GTM, only configured field names and the default capture keys are passed to the page reader. The reader skips getters.
+- Each matching observation counts once, even inside a group. Counts span pause/resume and outlive history eviction. **Clear** resets counts and history, keeping the plan. Plans and counts live in tab session storage and expire on origin change, tab close or browser restart.
+- Rules without captures are **Pending** during recording and **Not seen** after pausing. GTM rules show **Not sampled** if layer sampling was never enabled for the run. Missing observations can also result from capture limits or sampling gaps. The report cannot prove delivery or that a tag never fired.
+
 ## Investigate repeated events
 
 **Group within** uses a 500 ms window by default. Select 100–5000 ms to regroup existing observations, or **Off** to see every entry separately. Only the window preference is saved in chrome.storage.local. **Repeats only** hides single observations. The event total always counts individual captures for the tab.
@@ -35,6 +69,7 @@ Run `npm run demo` and open http://127.0.0.1:4173 in two tabs. In the first tab 
 
 | Control | Expected entries |
 | --- | --- |
+| Validate a quote | Two Amplitude entries with different property types |
 | Compare one checkout | One GTM entry and one GA4 request named `begin_checkout` |
 | Layer only | Two GTM entries, one object and one gtag command |
 | GA4 batch | Two GA4 events from a single request |
@@ -57,7 +92,7 @@ The second tab starts paused with zero events. Start it independently, pause it,
 - Amplitude supports legacy form fields e/events and JSON event arrays on /, /httpapi, /2/httpapi and /batch. Fetch and XHR share a transport label. Beacon uploads are observed as ping requests. Gzip is detected by its header bytes. Input and decompressed bodies are each bounded to 1 MiB. Chrome must expose the request body. Custom proxies, file uploads, subframes and background workers are outside this release.
 - A network capture indicates an attempted upload. It cannot confirm delivery, identify the exact SDK version or reliably distinguish retries. Repeated events stay visible.
 - Stores the site origin, recording state and up to 300 normalized events per tab in chrome.storage.session. Same-origin reloads and service worker restarts preserve data. Origin changes, closing a tab or restarting the browser clear it. Session storage is shared and subject to Chrome's quota.
-- Only the event name and selected scalar fields (button_name, section, page, event_category, action, label) are kept with local metadata. Query strings and fragments are stripped. Redaction is heuristic. Names, origins and allowed values can still contain private information. Use synthetic data and authorized test environments.
+- Only the event name, configured property types and selected scalar fields (button_name, section, page, event_category, action, label) are kept with local metadata. Query strings and fragments are stripped. Redaction is heuristic. Names, origins and allowed values can still contain private information. Use synthetic data and authorized test environments.
 - Chrome can expose matching request bodies to the worker even while paused. The worker checks the recording state before decoding and storing any event. It never forwards traffic.
 
 ## Verification

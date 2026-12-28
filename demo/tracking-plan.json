@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "events": [
+    {
+      "provider": "amplitude",
+      "name": "cotizacion_iniciada",
+      "fields": [
+        { "key": "button_name", "type": "string" },
+        { "key": "product", "type": "string" },
+        { "key": "step", "type": "number" },
+        { "key": "renewal", "type": "boolean" }
+      ]
+    },
+    {
+      "provider": "gtm",
+      "name": "begin_checkout",
+      "fields": [{ "key": "step", "type": "number" }]
+    },
+    {
+      "provider": "ga4",
+      "name": "begin_checkout",
+      "fields": [{ "key": "step", "type": "number" }]
+    },
+    { "provider": "amplitude", "name": "quote_completed", "fields": [] }
+  ]
+}

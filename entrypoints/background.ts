@@ -1,5 +1,6 @@
+import { beginValidation, parsePlan, rulesFor } from '../core/tracking';
 import { defineBackground } from 'wxt/utils/define-background';
-import { parseAmplitudePayload } from '../core/adapters/amplitude';
+import { parseAmplitude } from '../core/adapters/amplitude';
 import { readBody } from '../core/adapters/shared';
 import { parseGA4 } from '../core/adapters/ga4';
 import { sampleLayer } from '../core/adapters/gtm';
@@ -23,7 +24,8 @@ async function capture(request: chrome.webRequest.OnBeforeRequestDetails, provid
   if (!initiator || !session?.recording || session.origin !== initiator) return;
   const url = new URL(request.url);
   const body = provider === 'amplitude' ? await readBody(requestBody) : undefined;
-  const parsed = provider === 'ga4' ? await parseGA4(url, requestBody) : parseAmplitudePayload(body?.text);
+  const rules = rulesFor(session.validation?.plan, provider);
+  const parsed = provider === 'ga4' ? await parseGA4(url, requestBody, rules) : parseAmplitude(body?.text, rules);
   const events = parsed.map<AnalyticsEvent>(event => ({
     ...event,
     id: crypto.randomUUID(),
@@ -59,17 +61,26 @@ export default defineBackground(() => {
 
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.url !== chrome.runtime.getURL('sidepanel.html') ||
-        !Number.isInteger(message?.tabId) || !['START', 'PAUSE', 'CLEAR', 'SAMPLE'].includes(message.type)) return;
+        !Number.isInteger(message?.tabId) || !['START', 'PAUSE', 'CLEAR', 'SAMPLE', 'PLAN'].includes(message.type)) return;
     const { type, tabId, origin } = message;
     void enqueue(tabId, async () => {
       const tab = await chrome.tabs.get(tabId);
       if (!tab.active || !origin || originOf(tab) !== origin) throw Error('Tab changed');
       let session = forOrigin(await read(tabId), origin);
+      if (type === 'PLAN') {
+        if (session.recording) throw Error('Pause before editing rules');
+        if (message.plan === null) delete session.validation;
+        else session.validation = beginValidation(parsePlan(message.plan));
+      }
       if (type === 'START') {
         session.includeLayer = message.includeLayer === true;
         session.recording = true;
       }
-      if (type === 'CLEAR') session.events = [];
+      if (type === 'CLEAR') {
+        session.events = [];
+        if (session.validation) session.validation = beginValidation(session.validation.plan);
+      }
+      if (session.validation && session.recording) session.validation.started = true;
       if (type === 'SAMPLE' && (!session.recording || !session.includeLayer)) {
         respond({ ok: true });
         return;
@@ -77,7 +88,8 @@ export default defineBackground(() => {
       if (session.includeLayer && session.recording) {
         const previous = type === 'SAMPLE' || type === 'PAUSE' ? session.cursor : undefined;
         try {
-          const { cursor, events } = await sampleLayer(tabId, origin, previous);
+          const { cursor, events } = await sampleLayer(tabId, origin, previous, rulesFor(session.validation?.plan, 'gtm'));
+          if (session.validation) session.validation.sampledLayer = true;
           if (type === 'SAMPLE' && !events.length && previous?.index === cursor.index &&
               previous.documentTime === cursor.documentTime && previous.lastId === cursor.lastId) {
             respond({ ok: true });

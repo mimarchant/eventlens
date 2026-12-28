@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import TrackingPanel from './TrackingPanel.vue';
+import type { Plan } from '../../types/tracking';
 import EventDetails from './EventDetails.vue';
 import { burstSize, groupEvents, windows } from '../../core/analysis';
 import { forOrigin } from '../../core/session';
@@ -67,11 +69,11 @@ async function sync() {
   if (state.recording) includeLayer.value = state.includeLayer === true;
 }
 
-async function send(type: 'START' | 'PAUSE' | 'CLEAR') {
+async function send(type: 'START' | 'PAUSE' | 'CLEAR' | 'PLAN', plan?: Plan | null) {
   busy.value = true;
   error.value = '';
   try {
-    const result = await chrome.runtime.sendMessage({ type, tabId: tabId.value, origin: session.value.origin, includeLayer: includeLayer.value });
+    const result = await chrome.runtime.sendMessage({ type, plan, tabId: tabId.value, origin: session.value.origin, includeLayer: includeLayer.value });
     if (!result?.ok) throw Error();
     layerError.value = false;
     if (type === 'CLEAR') {
@@ -79,8 +81,10 @@ async function send(type: 'START' | 'PAUSE' | 'CLEAR') {
       filter.value = 'all';
       repeatsOnly.value = false;
     }
+    return true;
   } catch {
     error.value = 'Could not update this tab. Click the EventLens toolbar icon and try again.';
+    return false;
   } finally {
     busy.value = false;
     await sync();
@@ -149,7 +153,7 @@ onUnmounted(() => {
         <button class="primary" :disabled="busy" @click="send(session.recording ? 'PAUSE' : 'START')">
           {{ session.recording ? 'Pause recording' : 'Start recording' }}
         </button>
-        <button :disabled="busy || !session.events.length" @click="send('CLEAR')">Clear</button>
+        <button :disabled="busy || (!session.events.length && !session.validation?.started)" @click="send('CLEAR')">Clear</button>
       </section>
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="layerError && session.recording" role="alert">Cannot read dataLayer right now. Network capture continues.</p>
@@ -157,6 +161,7 @@ onUnmounted(() => {
         <div><strong data-count>{{ session.events.length }}</strong>Events</div>
         <div><strong>{{ unique }}</strong>Unique names</div>
       </div>
+      <TrackingPanel :key="tabId + ':' + session.origin" :session="session" :busy="busy" :save="plan => send('PLAN', plan)" />
       <nav aria-label="Filter by provider">
         <button :aria-pressed="filter === 'all'" @click="filter = 'all'">All</button>
         <button v-for="id in providers" :key="id" :aria-pressed="filter === id"
