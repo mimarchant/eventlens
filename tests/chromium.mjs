@@ -277,6 +277,59 @@ try {
   await click('Confirm delete');
   await inspector.getByText('Saved copy deleted.').waitFor();
   assert.deepEqual(await panel.evaluate(() => chrome.storage.local.get('flow:Insurance checkout')), {});
+  await click('Clear');
+  await count(0);
+  const comparison = panel.locator('.comparison');
+  const sessionName = comparison.getByLabel('Session name');
+  await comparison.locator('summary').first().click();
+  for (const [name, button, size] of [['QA', '#baseline', 4], ['Production', '#candidate', 6]]) {
+    await click('Start recording');
+    await first.locator(button).click();
+    await count(size);
+    await sessionName.fill(name);
+    assert.ok(await comparison.getByRole('button', { name: 'Save session' }).isDisabled());
+    await click('Pause recording');
+    await click('Save session');
+    await comparison.getByText('Saved ' + name + ' locally.', { exact: true }).waitFor();
+    if (name === 'QA') {
+      await sessionName.fill(name);
+      await click('Save session');
+      await comparison.getByText(/already saved/).waitFor();
+    }
+    await click('Clear');
+    await count(0);
+  }
+  const savedSessions = await panel.evaluate(() => chrome.storage.local.get('sessionComparisonsV1'));
+  assert.equal(savedSessions.sessionComparisonsV1.snapshots.length, 2);
+  assert.doesNotMatch(JSON.stringify(savedSessions), /127\.0\.0\.1|pay-now|continue|new-checkout|demo-payment|timestamp|demo-user/);
+  await panel.reload();
+  await count(0);
+  await comparison.locator('summary').first().click();
+  await comparison.getByText('2 changed', { exact: true }).waitFor();
+  assert.equal(await comparison.locator('.difference').count(), 4);
+  await comparison.getByLabel('Hide unchanged').uncheck();
+  assert.equal(await comparison.locator('.difference').count(), 5);
+  await comparison.getByText('pago_iniciado', { exact: true }).click();
+  await comparison.getByText(/Value changed/).waitFor();
+  await comparison.getByText(/Type changed/).waitFor();
+  const diff = await exported('Export comparison', 'eventlens-comparison.json');
+  assert.deepEqual(diff.totals, { added: 1, removed: 1, changed: 2, unchanged: 1, unverified: 0 });
+  assert.equal(diff.baseline.label, 'QA');
+  assert.equal(diff.events.find(e => e.name === 'cotizacion_iniciada').delta, 2);
+  assert.equal(diff.events.find(e => e.name === 'plan_seleccionado').status, 'Removed');
+  assert.doesNotMatch(JSON.stringify(diff), /fingerprint|seed|127\.0\.0\.1|pay-now|continue|new-checkout|demo-payment|timestamp|demo-user/);
+  await click('Swap sessions');
+  const reversed = await exported('Export comparison', 'eventlens-comparison.json');
+  assert.equal(reversed.baseline.label, 'Production');
+  assert.equal(reversed.events.find(e => e.name === 'cotizacion_iniciada').delta, -2);
+  for (const name of ['QA', 'Production']) {
+    await comparison.locator('.manage summary').click();
+    await click('Delete session ' + name);
+    await click('Confirm deletion');
+    await comparison.getByText('Deleted ' + name + '.', { exact: true }).waitFor();
+  }
+  assert.deepEqual(await panel.evaluate(() => chrome.storage.local.get('sessionComparisonsV1')), {});
+  console.log('Session comparison passed: save, reload, compare, value and type changes, swap, private JSON and deletion.');
   console.log('Flow inspector passed: editor, saved templates, ordering, repeats, omissions, timing, export and reset.');
   console.log('Validator passed: editor, JSON round trip, invalid import, three providers, missing events, QA privacy and reset.');
   console.log('Duplicate checks passed: Amplitude burst, property comparison, filters and saved window.');

@@ -20,6 +20,8 @@
   <h1>Capture lab</h1>
   <p>Open EventLens, select Include GTM dataLayer and start recording. Requests stay on this computer.</p>
   <section>
+    <button id="baseline">Session A · QA <small>4 events</small></button>
+    <button id="candidate">Session B · Production <small>6 events</small></button>
     <button id="flow">Inspect checkout <small>Late · repeated · missing</small></button>
     <button id="complete">Complete checkout <small>All 5 steps in order</small></button>
     <button id="validate">Validate a quote <small>One pass · one failure</small></button>
@@ -60,7 +62,19 @@
     const response = await fetch(url, options);
     if (!response.ok) throw Error();
   }
+  function environment(candidate) {
+    const payment = sample('pago_iniciado');
+    Object.assign(payment.event_properties, candidate
+      ? { action: '1', button_name: 'pay-now', label: 'new-checkout' }
+      : { action: 1, page: '/demo-payment' });
+    const middle = candidate ? ['cotizacion_iniciada', 'cotizacion_iniciada'] : ['plan_seleccionado'];
+    const events = [sample('landing_view'), sample('cotizacion_iniciada'), ...middle.map(sample), payment];
+    if (candidate) events.push(sample('confirmacion'));
+    return post(JSON.stringify({ events }));
+  }
   const operations = {
+    baseline: () => environment(false),
+    candidate: () => environment(true),
     flow: async () => {
       await post(json('landing_view'));
       await post(json('plan_seleccionado', 'plan_seleccionado'));

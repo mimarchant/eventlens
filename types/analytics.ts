@@ -32,6 +32,7 @@ export interface Session {
   recording: boolean;
   events: AnalyticsEvent[];
   includeLayer?: boolean;
+  sampledLayer?: boolean;
   cursor?: LayerCursor;
   validation?: Validation;
   flow?: FlowRun;
