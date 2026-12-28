@@ -1,8 +1,11 @@
 import { defineBackground } from 'wxt/utils/define-background';
-import { parseAmplitudePayload, readBody } from '../core/adapters/amplitude';
-import { accepts, demoOrigin, filters } from '../core/endpoints';
+import { parseAmplitudePayload } from '../core/adapters/amplitude';
+import { readBody } from '../core/adapters/shared';
+import { parseGA4 } from '../core/adapters/ga4';
+import { sampleLayer } from '../core/adapters/gtm';
+import { destination, demoOrigin, filters } from '../core/endpoints';
 import { append, createQueue, forOrigin } from '../core/session';
-import { sessionKey, type Session, type AnalyticsEvent } from '../types/analytics';
+import { sessionKey, type Session, type AnalyticsEvent, type NetworkProvider } from '../types/analytics';
 
 const enqueue = createQueue();
 async function read(tabId: number): Promise<Session | undefined> {
@@ -14,21 +17,22 @@ function originOf(tab: chrome.tabs.Tab) {
   return tab.url && /^https?:\/\//.test(tab.url) ? new URL(tab.url).origin : '';
 }
 
-async function capture(request: chrome.webRequest.OnBeforeRequestDetails) {
+async function capture(request: chrome.webRequest.OnBeforeRequestDetails, provider: NetworkProvider) {
   const { tabId, initiator, requestBody } = request;
   const session = await read(tabId);
   if (!initiator || !session?.recording || session.origin !== initiator) return;
-  const body = await readBody(requestBody);
-  if (!body) return;
-  const events = parseAmplitudePayload(body.text).map<AnalyticsEvent>(event => ({
+  const url = new URL(request.url);
+  const body = provider === 'amplitude' ? await readBody(requestBody) : undefined;
+  const parsed = provider === 'ga4' ? await parseGA4(url, requestBody) : parseAmplitudePayload(body?.text);
+  const events = parsed.map<AnalyticsEvent>(event => ({
     ...event,
     id: crypto.randomUUID(),
-    provider: 'amplitude',
+    provider,
     timestamp: Math.round(request.timeStamp),
-    source: initiator === demoOrigin && new URL(request.url).origin === demoOrigin ? 'demo' : 'network',
+    source: url.origin === demoOrigin ? 'demo' : 'network',
     status: 'captured',
-    format: body.format,
-    transport: request.type === 'ping' ? 'Beacon' : 'Fetch / XHR',
+    format: body?.format ?? (url.pathname.startsWith('/mp/') ? 'Measurement Protocol' : 'Collect'),
+    transport: request.type === 'ping' ? 'Beacon' : request.type === 'image' ? 'Pixel' : 'Fetch / XHR',
   }));
   const updated = append(session, initiator, events);
   if (updated !== session) await chrome.storage.session.set({ [sessionKey(tabId)]: updated });
@@ -43,25 +47,55 @@ export default defineBackground(() => {
   });
 
   chrome.webRequest.onBeforeRequest.addListener(request => {
-    if (request.method === 'POST' && request.tabId >= 0 && request.frameId === 0 &&
-        request.initiator && accepts(request.url, request.initiator)) {
-      void enqueue(request.tabId, () => capture(request)).catch(() => {
+    if (request.tabId < 0 || request.frameId !== 0 || !request.initiator) return undefined;
+    const provider = destination(request.url, request.initiator);
+    if (provider && (request.method === 'POST' || (provider === 'ga4' && request.method === 'GET'))) {
+      void enqueue(request.tabId, () => capture(request, provider)).catch(() => {
         console.warn('EventLens could not decode or store a batch.');
       });
     }
     return undefined;
-  }, { urls: filters, types: ['xmlhttprequest', 'ping'] }, ['requestBody']);
+  }, { urls: filters, types: ['xmlhttprequest', 'ping', 'image'] }, ['requestBody']);
 
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.url !== chrome.runtime.getURL('sidepanel.html') ||
-        !Number.isInteger(message?.tabId) || !['START', 'PAUSE', 'CLEAR'].includes(message.type)) return;
+        !Number.isInteger(message?.tabId) || !['START', 'PAUSE', 'CLEAR', 'SAMPLE'].includes(message.type)) return;
     const { type, tabId, origin } = message;
     void enqueue(tabId, async () => {
       const tab = await chrome.tabs.get(tabId);
       if (!tab.active || !origin || originOf(tab) !== origin) throw Error('Tab changed');
-      const session = forOrigin(await read(tabId), origin);
+      let session = forOrigin(await read(tabId), origin);
+      if (type === 'START') {
+        session.includeLayer = message.includeLayer === true;
+        session.recording = true;
+      }
       if (type === 'CLEAR') session.events = [];
-      else session.recording = type === 'START';
+      if (type === 'SAMPLE' && (!session.recording || !session.includeLayer)) {
+        respond({ ok: true });
+        return;
+      }
+      if (session.includeLayer && session.recording) {
+        const previous = type === 'SAMPLE' || type === 'PAUSE' ? session.cursor : undefined;
+        try {
+          const { cursor, events } = await sampleLayer(tabId, origin, previous);
+          if (type === 'SAMPLE' && !events.length && previous?.index === cursor.index &&
+              previous.documentTime === cursor.documentTime && previous.lastId === cursor.lastId) {
+            respond({ ok: true });
+            return;
+          }
+          session.cursor = cursor;
+          session = append(session, origin, events.map<AnalyticsEvent>(event => ({
+            ...event, id: crypto.randomUUID(), timestamp: Date.now(), provider: 'gtm',
+            source: origin === demoOrigin ? 'demo' : 'dataLayer', status: 'captured', transport: 'dataLayer',
+          })));
+        } catch {
+          // A restricted page must never prevent pause or clear.
+          if (type === 'START' || type === 'SAMPLE') throw Error('Layer unavailable');
+          delete session.cursor;
+        }
+      }
+      if (type === 'PAUSE') session.recording = false;
+      if (!session.includeLayer || !session.recording) delete session.cursor;
       await chrome.storage.session.set({ [sessionKey(tabId)]: session });
       respond({ ok: true });
     }).catch(() => respond({ ok: false }));

@@ -1,21 +1,31 @@
-export const hosts = ['api.amplitude.com', 'api2.amplitude.com', 'api.eu.amplitude.com'];
+import type { NetworkProvider } from '../types/analytics';
+
+const amplitude = ['api.amplitude.com', 'api2.amplitude.com', 'api.eu.amplitude.com'];
+const google = ['www.google-analytics.com', 'region1.google-analytics.com', 'analytics.google.com'];
+export const hosts = [...amplitude, ...google];
 export const demoOrigin = 'http://127.0.0.1:4173';
 const paths = ['/2/httpapi', '/batch', '/httpapi', '/'];
+const googlePaths = ['/g/collect', '/mp/collect'];
+
 export const filters = [
-  ...hosts.flatMap(host => paths.map(path => 'https://' + host + path + '*')),
+  ...amplitude.map(host => 'https://' + host + '/*'),
+  ...google.flatMap(host => googlePaths.map(path => 'https://' + host + path + '*')),
   'http://127.0.0.1/__eventlens/*',
 ];
 
-export function accepts(url: string, initiator: string) {
+export function destination(url: string, initiator: string): NetworkProvider | undefined {
   try {
     const target = new URL(url);
-    if (target.username || target.password) return false;
-    if (target.origin === demoOrigin) {
-      return initiator === demoOrigin && target.pathname === '/__eventlens/collect';
+    if (target.username || target.password) return;
+    if (target.origin === demoOrigin && initiator === demoOrigin) {
+      if (target.pathname === '/__eventlens/collect') return 'amplitude';
+      if (target.pathname === '/__eventlens/g/collect') return 'ga4';
     }
-    return target.protocol === 'https:' && !target.port && hosts.includes(target.hostname)
-      && paths.includes(target.pathname.replace(/\/$/, '') || '/');
+    if (target.protocol !== 'https:' || target.port) return;
+    const path = target.pathname.replace(/\/$/, '') || '/';
+    if (amplitude.includes(target.hostname) && paths.includes(path)) return 'amplitude';
+    if (google.includes(target.hostname) && googlePaths.includes(path)) return 'ga4';
   } catch {
-    return false;
+    return;
   }
 }

@@ -30,3 +30,12 @@ pre { padding: 14px 8px; color: #bbcaff; white-space: pre-wrap; font-size: 12px;
 .empty { padding: 26px 12px; text-align: center; border: 1px dashed #34405e; border-radius: 10px; }
 footer { margin-top: 24px; }
 [role=alert] { color: #ffadac; }
+.layer { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; color: #d0dcf3; }
+.layer input { margin: 0; width: 16px; height: 16px; accent-color: #898aff; }
+nav { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 12px; }
+nav button { padding: 6px 9px; flex: 1; background: transparent; font-size: 12px; }
+nav [aria-pressed=true] { border-color: currentColor; background: #25304a; }
+.amplitude { color: #9bbaff; }
+.ga4 { color: #ffc578; }
+.gtm { color: #77e2cd; }
+small span { font-weight: 650; }

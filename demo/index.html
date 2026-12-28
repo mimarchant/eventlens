@@ -18,9 +18,12 @@
 <main>
   <header>◎ EventLens</header>
   <h1>Capture lab</h1>
-  <p>Open EventLens from the toolbar and start recording. Each button sends sample data to this local server. No API key or Amplitude account is required.</p>
+  <p>Open EventLens, select Include GTM dataLayer and start recording. Requests stay on this computer.</p>
   <section>
-    <button id="both">Run both formats <span>3 events</span></button>
+    <button id="compare">Compare one checkout <small>GTM + GA4 · 2 entries</small></button>
+    <button id="layer">Layer only <small>Object + gtag · 2 entries</small></button>
+    <button id="ga4">GA4 batch <small>POST · 2 entries</small></button>
+    <button id="both">Both Amplitude formats <span>3 events</span></button>
     <button id="legacy">Legacy form <small>XHR · 1 event</small></button>
     <button id="v2">Browser v2 batch <small>Fetch · 2 events</small></button>
     <button id="beacon">Page exit <small>Beacon · 1 event</small></button>
@@ -46,7 +49,23 @@
     if (!response.ok) throw Error();
   }
   const v2 = () => post(json('plan_selected', 'quote_completed'));
+  window.dataLayer = [{ event: 'before_recording' }];
+  function gtag() { window.dataLayer.push(arguments); }
+  const gaUrl = '/__eventlens/g/collect?v=2&tid=G-DEMO&cid=demo-user';
+  async function sendGA4(url, options) {
+    const response = await fetch(url, options);
+    if (!response.ok) throw Error();
+  }
   const operations = {
+    compare: () => {
+      window.dataLayer.push({ event: 'begin_checkout', section: 'cart', email: 'example@example.invalid' });
+      return sendGA4(gaUrl + '&en=begin_checkout&ep.section=cart');
+    },
+    layer: () => {
+      window.dataLayer.push({ event: 'cart_opened', user_id: 'demo-user' });
+      gtag('event', 'shipping_selected', { action: 'express' });
+    },
+    ga4: () => sendGA4(gaUrl, { method: 'POST', body: 'en=view_item&ep.section=shop\nen=add_to_cart&ep.button_name=add' }),
     legacy, v2,
     both: async () => { await legacy(); await v2(); },
     beacon: () => { if (!navigator.sendBeacon(url, json('page_exit'))) throw Error(); },
