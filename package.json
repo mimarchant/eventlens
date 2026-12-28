@@ -7,7 +7,8 @@
     "dev": "wxt",
     "build": "wxt build",
     "zip": "wxt zip",
-    "check": "vue-tsc --noEmit",
+    "postinstall": "wxt prepare",
+    "check": "wxt prepare && vue-tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
@@ -15,10 +16,10 @@
     "pinia": "^3.0.0"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "^5.2.0",
     "@wxt-dev/module-vue": "^1.0.0",
+    "@types/chrome": "^0.0.326",
     "typescript": "^5.7.0",
-    "vitest": "^2.1.0",
+    "vitest": "^3.2.6",
     "vue-tsc": "^2.2.0",
     "wxt": "^0.20.0"
   }

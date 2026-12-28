@@ -1,8 +1,6 @@
 import { defineConfig } from 'wxt';
-import vue from '@wxt-dev/module-vue';
-
 export default defineConfig({
-  modules: [vue()],
+  modules: ['@wxt-dev/module-vue'],
   manifest: {
     name: 'EventLens',
     description: 'Inspect Amplitude analytics events locally in a Chrome side panel.',
