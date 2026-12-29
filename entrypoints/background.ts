@@ -84,6 +84,7 @@ export default defineBackground(() => {
       }
       if (type === 'CLEAR') {
         session.events = [];
+        session.sampledLayer = false;
         if (session.flow) session.flow = beginFlow(session.flow.definition);
         if (session.validation) session.validation = beginValidation(session.validation.plan);
       }
@@ -97,6 +98,7 @@ export default defineBackground(() => {
         const previous = type === 'SAMPLE' || type === 'PAUSE' ? session.cursor : undefined;
         try {
           const { cursor, events } = await sampleLayer(tabId, origin, previous, rulesFor(session.validation?.plan, 'gtm'));
+          session.sampledLayer = true;
           if (session.flow) session.flow.sampledLayer = true;
           if (session.validation) session.validation.sampledLayer = true;
           if (type === 'SAMPLE' && !events.length && previous?.index === cursor.index &&

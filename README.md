@@ -1,4 +1,4 @@
-# EventLens 0.6.0
+# EventLens 0.7.0
 
 Inspect Amplitude and GA4 requests alongside Google Tag Manager data layer events in a Chrome side panel. The extension runs without accounts, telemetry, or a backend.
 
@@ -19,6 +19,33 @@ In `chrome://extensions`, enable **Developer mode**, select **Load unpacked** an
 2. Optionally enable **Include GTM dataLayer** before starting. Press **Start recording**, then interact with the page. Reload after starting to include page-load events.
 3. Filter by **All**, **Amplitude**, **GA4** or **GTM**. Expand an event to inspect the filtered JSON. Search matches event names. **Clear** removes the current history and keeps the recording state.
 4. Use **Pause recording** to stop. Closing the panel leaves network recording on for that tab. Layer sampling requires the panel to be open on that tab. Click the toolbar icon again for each new site or tab.
+
+## Compare two sessions
+
+Use **Compare sessions** to check the same journey in QA and production or before and after a deployment. Record one run, pause, give it a non-sensitive label and choose **Save session**. Select **Clear** before the second run. Save it under a different label. Use the same tracking plan and GTM sampling settings in both runs for comparable coverage.
+
+- **A** is the baseline. **B** is the candidate. Swap them to reverse the comparison. The comparison matches exact normalized names within each provider, regardless of capture order. It includes all retained observations, even when search or grouping hides them.
+- **Added** and **Removed** mean observed only in B or only in A. **Changed** covers count differences, visible property presence rates, observed type sets and distinct sets of comparable values. Expand a row to see its evidence. A count increase can result from a different test path or a retry. It does not establish duplicate tagging.
+- **Unverified** flags missing GTM sampling or limited field coverage when no other change is confirmed. Untracked custom properties differ from properties explicitly checked and absent. Custom plan keys compare types and presence only. The six standard fields compare filtered values when available. Hidden or filtered data can mask differences. Comparisons ignore value order, frequency within a set and correlations between fields.
+- **Hide unchanged** affects only the view. **Export comparison** downloads all results as JSON with labels, event and property names, counts, types and change indicators. Reports exclude actual values, fingerprints, local keys, URLs of recorded tabs, IDs and timestamps. Review the names before sharing.
+
+### Local retention
+
+Snapshots summarize the latest 300 retained events per tab. The panel flags full buffers and reports skipped names, including redacted names and URLs. Each device can hold up to 12 named summaries within a 4 MiB budget in Chrome local storage. **Clear** leaves saved sessions intact. Use **Manage sessions** to delete a saved copy. Removing the last one also removes the local comparison key.
+
+The extension computes a keyed fingerprint of each visible value set, scoped to its provider, event and property. The random key and fingerprints stay in the same local browser profile. This avoids storing original property values in saved summaries. Someone with access to the profile could test guesses about those values. Use authorized test data and non-sensitive names.
+
+### Try a comparison
+
+Run `npm run demo`, open http://127.0.0.1:4173 and use **Session A · QA** and **Session B · Production** in separate recordings. Both use synthetic loopback traffic. Save each recording as described above. Expect one added, one removed, two changed and one unchanged event.
+
+| Event | A | B | Expected result |
+| --- | --- | --- | --- |
+| `landing_view` | 1 | 1 | Unchanged |
+| `cotizacion_iniciada` | 1 | 3 | Count increased by two |
+| `plan_seleccionado` | 1 | 0 | Removed |
+| `pago_iniciado` | 1 | 1 | Changed action type, button value and visible fields |
+| `confirmacion` | 0 | 1 | Added |
 
 ## Inspect an event flow
 
@@ -96,6 +123,8 @@ Run `npm run demo` and open http://127.0.0.1:4173 in two tabs. In the first tab 
 
 | Control | Expected entries |
 | --- | --- |
+| Session A · QA | Four synthetic baseline observations |
+| Session B · Production | Six synthetic candidate observations |
 | Inspect checkout | Five Amplitude events in step order 1, 3, 3, 2, 5 |
 | Complete checkout | Five Amplitude events in expected order |
 | Validate a quote | Two Amplitude entries with different property types |

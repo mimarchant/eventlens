@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import ComparisonPanel from './ComparisonPanel.vue';
 import FlowPanel from './FlowPanel.vue';
 import type { Flow } from '../../types/flow';
 import TrackingPanel from './TrackingPanel.vue';
@@ -169,6 +170,7 @@ onUnmounted(() => {
       <TrackingPanel :key="tabId + ':' + session.origin" :session="session" :busy="busy" :save="plan => send('PLAN', plan)" />
       <FlowPanel :key="'flow:' + tabId + ':' + session.origin" :session="session" :busy="busy"
         :include-layer="includeLayer" :apply="flow => send('FLOW', flow)" />
+      <ComparisonPanel :key="'compare:' + tabId + ':' + session.origin" :session="session" :busy="busy" />
       <nav aria-label="Filter by provider">
         <button :aria-pressed="filter === 'all'" @click="filter = 'all'">All</button>
         <button v-for="id in providers" :key="id" :aria-pressed="filter === id"
