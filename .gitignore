@@ -158,3 +158,4 @@ vite.config.ts.timestamp-*
 
 .wxt/
 .output/
+/store/screenshots/

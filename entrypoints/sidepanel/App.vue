@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import Welcome from './Welcome.vue';
 import Icon from './Icon.vue';
 import { language, theme, t, preferenceIssue, setPreference, loadPreferences, syncPreferences } from './i18n';
 import { sections, shortcut, sourceId, type Section } from '../../core/workspace';
@@ -16,6 +17,13 @@ import { labels, sessionKey, type Provider, type Session } from '../../types/ana
 const pinned = sourceId(location.search);
 const page = ref<Section>('Live');
 const help = ref(false);
+const tour = ref(false);
+
+async function finishTour() {
+  tour.value = false;
+  try { await chrome.storage.local.set({ welcomeSeen: true }); }
+  catch { preferenceIssue.value = true; }
+}
 const searchBox = ref<HTMLInputElement>();
 const session = ref<Session>(forOrigin(undefined, ''));
 const tabId = ref<number>();
@@ -43,7 +51,8 @@ let generation = 0;
 
 async function restoreWindow() {
   try {
-    const { repeatWindow } = await chrome.storage.local.get('repeatWindow');
+    const { repeatWindow, welcomeSeen } = await chrome.storage.local.get(['repeatWindow', 'welcomeSeen']);
+    if (pinned === undefined && !welcomeSeen) tour.value = true;
     if (windows.includes(repeatWindow)) windowMs.value = repeatWindow;
   } catch {
     preferenceError.value = true;
@@ -163,7 +172,7 @@ function inspect(id: string) {
   void nextTick(() => document.getElementById('event-picker')?.focus());
 }
 function onKeys(e: KeyboardEvent) {
-  if (e.defaultPrevented || e.isComposing || e.repeat) return;
+  if (document.querySelector('dialog[open]') || e.defaultPrevented || e.isComposing || e.repeat) return;
   if (e.key === 'Escape') { help.value = false; return; }
   const element = e.target as HTMLElement;
   const action = shortcut(e.key, element.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(element.tagName),
@@ -217,6 +226,7 @@ onUnmounted(() => {
 
 <template>
   <main :class="{ expanded: pinned !== undefined }">
+    <Welcome v-if="tour && session.origin" @finish="finishTour" />
     <aside>
       <header>
         <h1><img src="/icon/mark.svg" width="30" height="30" alt="" />EventLens</h1>
@@ -236,6 +246,7 @@ onUnmounted(() => {
         <div><kbd>1–5</kbd>{{ t('Switch tabs') }}</div>
         <div><kbd>R</kbd>{{ t('Start or pause recording') }}</div>
         <div><kbd>/</kbd>{{ t('Search events') }}</div>
+        <button v-if="session.origin" @click="tour = true">{{ t('Quick tour') }}</button>
         <div><kbd>?</kbd>{{ t('Keyboard shortcuts') }}</div>
       </div>
       <p v-if="preferenceIssue" role="alert">{{ t('Could not save preferences.') }}</p>
