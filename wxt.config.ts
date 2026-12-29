@@ -1,6 +1,8 @@
 import { defineConfig } from 'wxt';
 import { hosts } from './core/endpoints';
 
+const icons = Object.fromEntries([16, 24, 32, 48, 128].map(size => [size, 'icon/' + size + '.png']));
+
 export default defineConfig({
   modules: ['@wxt-dev/module-vue'],
   manifest: {
@@ -9,6 +11,7 @@ export default defineConfig({
     minimum_chrome_version: '116',
     permissions: ['storage', 'sidePanel', 'activeTab', 'webRequest', 'scripting'],
     host_permissions: hosts.map(host => 'https://' + host + '/*'),
-    action: { default_title: 'Open EventLens for this site' },
+    icons,
+    action: { default_icon: icons, default_title: 'Open EventLens for this site' },
   },
 });

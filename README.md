@@ -1,4 +1,4 @@
-# EventLens 0.7.0
+# EventLens 0.8.0
 
 Inspect Amplitude and GA4 requests alongside Google Tag Manager data layer events in a Chrome side panel. The extension runs without accounts, telemetry, or a backend.
 
@@ -17,8 +17,26 @@ In `chrome://extensions`, enable **Developer mode**, select **Load unpacked** an
 
 1. On the site under test, click the EventLens toolbar icon to grant temporary access to that tab.
 2. Optionally enable **Include GTM dataLayer** before starting. Press **Start recording**, then interact with the page. Reload after starting to include page-load events.
-3. Filter by **All**, **Amplitude**, **GA4** or **GTM**. Expand an event to inspect the filtered JSON. Search matches event names. **Clear** removes the current history and keeps the recording state.
-4. Use **Pause recording** to stop. Closing the panel leaves network recording on for that tab. Layer sampling requires the panel to be open on that tab. Click the toolbar icon again for each new site or tab.
+3. Filter by **All**, **Amplitude**, **GA4** or **GTM**. Select an event to open the Inspector and its filtered JSON. Search matches event names. **Clear** removes the current history and keeps the recording state.
+4. Use **Pause recording** to stop. Closing the panel leaves network recording on for that tab. Layer sampling requires the panel on that tab or a linked expanded view. Click the toolbar icon again for each new site or tab.
+
+## Workspace
+
+Use **Live** for searches, provider filters and grouping. Open **Inspector** to review the selected event, compare properties and copy the filtered JSON for event A or B. **Validator**, **Flows** and **Compare** open the tracking plan, journey and saved-session tools. Switching sections keeps unsaved edits in the same view. Apply them before changing sites, opening another view or reloading.
+
+Use the header controls to switch between English and Spanish, change the theme, show keyboard help or open the larger workspace. The initial language follows Chrome when Spanish is selected. Other locales default to English. Language and theme preferences stay in Chrome local storage. Event names, field keys and JSON report schemas remain unchanged. The clipboard can contain sensitive information even after filtering. Copy only data you intend to share.
+
+The expanded tab stays tied to its original source tab. Select **Return to site** to interact with the page again. Both views use the same tab session. Closing the source tab or losing its temporary grant disables the linked view. On wide screens the controls move to a left sidebar. The toolbar badge counts retained events per tab, up to 300, including repeats. Green indicates recording and purple indicates paused activity. Clearing a paused recording removes the badge.
+
+| Key | Action when EventLens has focus |
+| --- | --- |
+| 1–5 | Select Live, Inspector, Validator, Flows or Compare |
+| R | Start or pause recording |
+| / | Focus the Live search box |
+| ? or Escape | Toggle or close keyboard help |
+| Arrows, Home, End | Move between focused tabs |
+
+Typing in a field or using browser modifier keys keeps application shortcuts inactive. Shortcuts do not run on the inspected website.
 
 ## Compare two sessions
 
@@ -142,7 +160,7 @@ The second tab starts paused with zero events. Start it independently, pause it,
 - **GA4** shows attempted network uploads. Supports `/g/collect` with version 2 and a G- measurement ID, including query parameters, form bodies and newline batches, plus JSON `/mp/collect`. Only event names and selected parameters are shown. Measurement IDs, API secrets and client IDs are excluded.
 - **GTM** shows event objects and gtag event commands observed in the default `window.dataLayer`. A layer entry alone cannot prove that GTM is installed, a tag fired or GA4 received it. A checkout visible once in each filter can be a single action. The list preserves both observations.
 - Layer sampling uses Chrome's scripting API with a temporary tab grant. The reader checks the top frame's origin and reads own data properties without replacing push or altering the page. It skips pre-existing entries at start and resume. Clear resets the cursor. The visible time reflects observation, so a network entry can appear before its layer event.
-- While enabled, the open panel samples the active tab about every 800 ms. Delayed samples can recover retained entries when switching back. Rapid navigations, array replacement, clipping or more than 300 new entries between samples can cause gaps. Custom layer names and nested ecommerce payloads are outside this release.
+- While enabled, a panel samples its active tab or a linked expanded view samples its source about every 800 ms. Delayed samples can recover retained entries when switching back. Rapid navigations, array replacement, clipping or more than 300 new entries between samples can cause gaps. Custom layer names and nested ecommerce payloads are outside this release.
 
 ## Capture and privacy
 
@@ -163,7 +181,7 @@ npm run build
 npm run smoke
 ```
 
-Stop the manual demo before running the smoke test. It starts its own local server, loads the built extension in Chromium, invokes the toolbar action and exercises the panel document with two tabs. It does not test the native panel layout or live provider ingestion.
+Stop the manual demo before running the smoke test. It starts its own local server, loads the built extension in Chromium, invokes the toolbar action and exercises the panel document, linked workspace, badge and clipboard with local tabs. It does not test the native panel layout or live provider ingestion.
 
 CI uses the committed lockfile and runs both audits with no severity exemptions. The scoped linkedom override selects htmlparser2 12 so the build tool uses a patched domutils. Reassess it when linkedom updates its dependency range.
 

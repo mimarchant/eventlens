@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from './i18n';
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { compareSessions, type Snapshot } from '../../core/comparison';
 import { labels, type Session } from '../../types/analytics';
@@ -58,7 +59,7 @@ async function save() {
     update(items);
     if (items.length > 1) candidate.value = name;
     label.value = '';
-    notice.value = 'Saved ' + name + ' locally.';
+    notice.value = t('Saved') + ' ' + name + ' ' + t('locally.');
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Could not save this session.';
   } finally {
@@ -72,7 +73,7 @@ async function remove() {
   saving.value = true;
   try {
     update(await removeSnapshot(name));
-    notice.value = 'Deleted ' + name + '.';
+    notice.value = t('Deleted') + ' ' + name + '.';
   } catch {
     error.value = 'Could not delete this session.';
   } finally {
@@ -85,50 +86,50 @@ function swap() {
 }
 
 function describe(field: { types: string[]; present: number; tracked: number }, total: number) {
-  if (!field.tracked) return 'Not tracked';
-  const types = field.types.join(' / ') || 'Not visible';
-  return types + ' · ' + field.present + '/' + field.tracked + (field.tracked < total ? ' tracked' : '');
+  if (!field.tracked) return t('Not tracked');
+  const types = field.types.map(kind => t(kind)).join(' / ') || t('Not visible');
+  return types + ' · ' + field.present + '/' + field.tracked + (field.tracked < total ? ' ' + t('tracked') : '');
 }
 </script>
 
 <template>
-  <details class="comparison">
-    <summary><b>Compare sessions</b><span>{{ saved.length }} saved</span></summary>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
+  <section class="comparison">
+    <div class="heading"><b>{{ t('Compare sessions') }}</b><span>{{ saved.length }} {{ t('saved') }}</span></div>
+    <p v-if="error" role="alert">{{ t(error) }}</p>
+    <p v-if="notice" role="status">{{ t(notice) }}</p>
     <template v-if="removing">
-      <p>Delete “{{ removing }}” from this device? This cannot be undone.</p>
+      <p>{{ t('Delete session') }} “{{ removing }}”? {{ t('This cannot be undone.') }}</p>
       <div class="actions">
-        <button :disabled="saving" @click="removing = ''">Cancel</button>
-        <button :disabled="saving" @click="remove">Confirm deletion</button>
+        <button :disabled="saving" @click="removing = ''">{{ t('Cancel') }}</button>
+        <button :disabled="saving" @click="remove">{{ t('Confirm deletion') }}</button>
       </div>
     </template>
     <template v-else>
-      <p v-if="session.recording">Pause recording to save a session.</p>
-      <p v-else-if="!session.events.length">Record a test, then pause to save it.</p>
-      <p v-else>Save all {{ session.events.length }} retained captures as a summary. Clear activity before recording your next test.</p>
+      <p v-if="session.recording">{{ t('Pause recording to save a session.') }}</p>
+      <p v-else-if="!session.events.length">{{ t('Record a test, then pause to save it.') }}</p>
+      <p v-else>{{ t('Retained events') }} · {{ session.events.length }}. {{ t('Clear activity before recording your next test.') }}</p>
       <form @submit.prevent="save">
-        <input v-model="label" aria-label="Session name" placeholder="QA before deploy" maxlength="60" :disabled="saving" />
-        <button class="primary" :disabled="saving || busy || session.recording || !session.events.length || !label.trim()">Save session</button>
+        <input v-model="label" :aria-label="t('Session name')" :placeholder="t('QA before deploy')" maxlength="60" :disabled="saving" />
+        <button class="primary" :disabled="saving || busy || session.recording || !session.events.length || !label.trim()">{{ t('Save session') }}</button>
       </form>
-      <p>Names, counts, types and value fingerprints stay on this device. Use non-sensitive names.</p>
+      <p>{{ t('Names, counts, types and value fingerprints stay on this device. Use non-sensitive names.') }}</p>
       <details v-if="saved.length" class="manage">
-        <summary>Manage sessions ({{ saved.length }}/{{ maxSessions }})</summary>
+        <summary>{{ t('Manage sessions') }} ({{ saved.length }}/{{ maxSessions }})</summary>
         <div v-for="s in saved" :key="s.label" class="row">
-          <span>{{ s.label }} · {{ s.count }} events</span>
-          <button :disabled="saving" :aria-label="'Delete session ' + s.label" @click="removing = s.label">Delete</button>
+          <span>{{ s.label }} · {{ s.count }} {{ t('events') }}</span>
+          <button :disabled="saving" :aria-label="t('Delete session') + ' ' + s.label" @click="removing = s.label">{{ t('Delete') }}</button>
         </div>
       </details>
-      <p v-if="saved.length === 1">Save another session to compare two runs.</p>
+      <p v-if="saved.length === 1">{{ t('Save another session to compare two runs.') }}</p>
       <template v-if="saved.length >= 2">
         <div class="pick">
-          <label>A · Baseline
+          <label>{{ t('A · Baseline') }}
             <select v-model="baseline">
               <option v-for="s in saved" :key="s.label" :value="s.label" :disabled="s.label === candidate">{{ s.label }}</option>
             </select>
           </label>
-          <button aria-label="Swap sessions" @click="swap">⇄</button>
-          <label>B · Candidate
+          <button :aria-label="t('Swap sessions')" @click="swap">⇄</button>
+          <label>{{ t('B · Candidate') }}
             <select v-model="candidate">
               <option v-for="s in saved" :key="s.label" :value="s.label" :disabled="s.label === baseline">{{ s.label }}</option>
             </select>
@@ -136,64 +137,61 @@ function describe(field: { types: string[]; present: number; tracked: number }, 
         </div>
         <template v-if="report">
           <div class="totals" aria-live="polite">
-            <div class="added">{{ report.totals.added }} added</div>
-            <div class="removed">{{ report.totals.removed }} removed</div>
-            <div class="changed">{{ report.totals.changed }} changed</div>
+            <div class="added">{{ report.totals.added }} {{ t('added') }}</div>
+            <div class="removed">{{ report.totals.removed }} {{ t('removed') }}</div>
+            <div class="changed">{{ report.totals.changed }} {{ t('changed') }}</div>
           </div>
-          <p>{{ report.totals.unchanged }} unchanged · {{ report.totals.unverified }} unverified</p>
-          <p v-if="report.baseline.atLimit || report.candidate.atLimit" class="changed">A recording reached 300 events. Earlier activity may be missing.</p>
-          <p v-if="report.baseline.excluded + report.candidate.excluded" class="changed">Excluded unsafe event names · A {{ report.baseline.excluded }} / B {{ report.candidate.excluded }}</p>
-          <p v-if="report.baseline.sampledLayer !== report.candidate.sampledLayer" class="changed">Only one session sampled GTM. Layer differences are unverified.</p>
+          <p>{{ report.totals.unchanged }} {{ t('unchanged') }} · {{ report.totals.unverified }} {{ t('unverified') }}</p>
+          <p v-if="report.baseline.atLimit || report.candidate.atLimit" class="changed">{{ t('A recording reached 300 events. Earlier activity may be missing.') }}</p>
+          <p v-if="report.baseline.excluded + report.candidate.excluded" class="changed">{{ t('Excluded unsafe event names · A') }} {{ report.baseline.excluded }} {{ t('/ B') }} {{ report.candidate.excluded }}</p>
+          <p v-if="report.baseline.sampledLayer !== report.candidate.sampledLayer" class="changed">{{ t('Only one session sampled GTM. Layer differences are unverified.') }}</p>
           <div class="actions">
-            <label class="layer"><input v-model="changesOnly" type="checkbox" />Hide unchanged</label>
-            <button @click="download('eventlens-comparison.json', report)">Export comparison</button>
+            <label class="layer"><input v-model="changesOnly" type="checkbox" />{{ t('Hide unchanged') }}</label>
+            <button @click="download('eventlens-comparison.json', report)">{{ t('Export comparison') }}</button>
           </div>
-          <p>Counts compare A → B. Only visible values are compared. Reports include all rows and omit values and fingerprints.</p>
-          <p v-if="!rows.length" class="empty">No differences detected in comparable data.</p>
+          <p>{{ t('Counts compare A → B. Only visible values are compared. Reports include all rows and omit values and fingerprints.') }}</p>
+          <p v-if="!rows.length" class="empty">{{ t('No differences detected in comparable data.') }}</p>
           <details v-for="event in rows" :key="event.provider + '/' + event.name" class="difference">
             <summary>
               <b>{{ event.name }}</b>
               <div class="row">
                 <span :class="event.provider">{{ labels[event.provider] }}</span>
                 <span>{{ event.before }} → {{ event.after }}</span>
-                <span :class="event.status.toLowerCase()">{{ event.status }}</span>
+                <span :class="event.status.toLowerCase()">{{ t(event.status) }}</span>
               </div>
             </summary>
-            <p v-if="event.status === 'Unverified'">Capture coverage differs between sessions.</p>
-            <p v-else-if="event.delta">Event count {{ event.delta > 0 ? '+' : '' }}{{ event.delta }}</p>
+            <p v-if="event.status === 'Unverified'">{{ t('Capture coverage differs between sessions.') }}</p>
+            <p v-else-if="event.delta">{{ t('Event count') }} {{ event.delta > 0 ? '+' : '' }}{{ event.delta }}</p>
             <div v-for="field in event.fields" :key="field.key" class="field">
               <b>{{ field.key }}</b>
-              <span v-if="field.reasons.length" class="changed"> · {{ field.reasons.join(' · ') }}</span>
+              <span v-if="field.reasons.length" class="changed"> · {{ field.reasons.map(reason => t(reason)).join(' · ') }}</span>
               <div>A · {{ describe(field.before, event.before) }}</div>
               <div>B · {{ describe(field.after, event.after) }}</div>
-              <small v-if="!field.valuesCompared">Values not compared</small>
+              <small v-if="!field.valuesCompared">{{ t('Values not compared') }}</small>
             </div>
           </details>
         </template>
       </template>
     </template>
-  </details>
+  </section>
 </template>
 
 <style scoped>
-.comparison { border: 1px solid #34405e; border-radius: 10px; margin-bottom: 14px; padding: 4px 10px; font-size: 12px; color: #becee8; overflow-wrap: anywhere; }
-.comparison > summary { color: #e0e8ff; }
-.comparison > summary span { margin-left: 8px; color: #aabaf9; }
 p { margin: 8px 0; }
 button, input, select { padding: 7px; min-width: 0; }
 form, .pick { display: grid; align-items: end; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .pick { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); margin: 10px 0; }
 select { display: block; width: 100%; margin-top: 4px; }
-.manage { border-block: 1px solid #2b3650; padding: 4px 0; }
+.manage { border-block: 1px solid var(--line); padding: 4px 0; }
 .manage .row { margin-bottom: 6px; }
 .totals, .actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; margin: 10px 0; }
-.totals div { background: #161f33; padding: 7px 3px; text-align: center; flex: 1 0 auto; border-radius: 6px; }
+.totals div { background: var(--card); padding: 7px 3px; text-align: center; flex: 1 0 auto; border-radius: 6px; }
 .layer { font-size: 12px; margin: 0; }
-.difference { background: #161f33; padding: 4px 10px; border-radius: 8px; margin-bottom: 7px; }
+.difference { background: var(--card); padding: 4px 10px; border-radius: 8px; margin-bottom: 7px; }
 .difference .row { margin-top: 4px; }
-b { color: #edf2ff; }
-.field { border-top: 1px solid #34405e; padding: 8px 0; }
-.added, [role=status] { color: #77e2cd; }
-.changed, .unverified { color: #ffcc86; }
-.removed { color: #ffadac; }
+b { color: var(--text); }
+.field { border-top: 1px solid var(--line); padding: 8px 0; }
+.added, [role=status] { color: var(--green); }
+.changed, .unverified { color: var(--orange); }
+.removed { color: var(--red); }
 </style>
