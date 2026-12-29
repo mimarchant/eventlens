@@ -1,0 +1,5 @@
+{
+  "extensionName": { "message": "EventLens" },
+  "description": { "message": "Inspect Amplitude, GA4 and GTM dataLayer events in Chrome. Spot duplicates, validate tracking plans and compare sessions locally." },
+  "action": { "message": "Open EventLens for this site" }
+}

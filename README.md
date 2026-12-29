@@ -1,4 +1,4 @@
-# EventLens 0.8.0
+# EventLens 1.0.0
 
 Inspect Amplitude and GA4 requests alongside Google Tag Manager data layer events in a Chrome side panel. The extension runs without accounts, telemetry, or a backend.
 
@@ -186,3 +186,9 @@ Stop the manual demo before running the smoke test. It starts its own local serv
 CI uses the committed lockfile and runs both audits with no severity exemptions. The scoped linkedom override selects htmlparser2 12 so the build tool uses a patched domutils. Reassess it when linkedom updates its dependency range.
 
 MIT licensed.
+
+## Release preparation
+
+The first visit to an authorized site opens a short tour. Reopen it from Keyboard shortcuts. The tour never starts recording.
+
+See the [privacy policy in Spanish and English](PRIVACY.md), [store kit and permissions review](store/README.md) and [listing copy](store/listing.md). Open `docs/index.html` locally for the bilingual product preview. CI builds a Chrome ZIP and a separate store kit after checks. It does not deploy the website or publish the extension.

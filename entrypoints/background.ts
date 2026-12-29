@@ -43,6 +43,7 @@ async function capture(request: chrome.webRequest.OnBeforeRequestDetails, provid
 }
 
 export default defineBackground(() => {
+  void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   // A badge belongs to the inspected tab, including while the panel is closed.
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'session') return;
