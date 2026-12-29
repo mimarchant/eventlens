@@ -1,3 +1,4 @@
+import { badgeText, sourceId } from '../core/workspace';
 import { beginFlow, parseFlow } from '../core/flow';
 import { beginValidation, parsePlan, rulesFor } from '../core/tracking';
 import { defineBackground } from 'wxt/utils/define-background';
@@ -42,6 +43,21 @@ async function capture(request: chrome.webRequest.OnBeforeRequestDetails, provid
 }
 
 export default defineBackground(() => {
+  // A badge belongs to the inspected tab, including while the panel is closed.
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'session') return;
+    for (const [key, change] of Object.entries(changes)) {
+      if (!/^capture:\d+$/.test(key)) continue;
+      const tabId = Number(key.slice('capture:'.length));
+      const state = change.newValue as Session | undefined;
+      const text = state ? badgeText(state.events.length, state.recording) : '';
+      void chrome.action.setBadgeText({ tabId, text }).catch(() => {});
+      if (text) void chrome.action.setBadgeBackgroundColor({
+        tabId, color: state?.recording ? '#067766' : '#565579',
+      }).catch(() => {});
+    }
+  });
+
   chrome.action.onClicked.addListener(tab => {
     if (tab.id !== undefined) {
       void chrome.sidePanel.open({ windowId: tab.windowId }).catch(console.error);
@@ -61,12 +77,20 @@ export default defineBackground(() => {
   }, { urls: filters, types: ['xmlhttprequest', 'ping', 'image'] }, ['requestBody']);
 
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if (sender.url !== chrome.runtime.getURL('sidepanel.html') ||
+    const panel = chrome.runtime.getURL('sidepanel.html');
+    const pinned = sender.url && sourceId(new URL(sender.url).search);
+    const expanded = pinned === message?.tabId && sender.url === panel + '?source=' + pinned;
+    if ((!expanded && sender.url !== panel) ||
         !Number.isInteger(message?.tabId) || !['START', 'PAUSE', 'CLEAR', 'SAMPLE', 'PLAN', 'FLOW'].includes(message.type)) return;
     const { type, tabId, origin } = message;
     void enqueue(tabId, async () => {
       const tab = await chrome.tabs.get(tabId);
-      if (!tab.active || !origin || originOf(tab) !== origin) throw Error('Tab changed');
+      if (expanded) {
+        if (sender.tab?.id === undefined || (await chrome.tabs.get(sender.tab.id)).openerTabId !== tabId) {
+          throw Error('Source unavailable');
+        }
+      }
+      if ((!expanded && !tab.active) || !origin || originOf(tab) !== origin) throw Error('Tab changed');
       let session = forOrigin(await read(tabId), origin);
       if (type === 'PLAN') {
         if (session.recording) throw Error('Pause before editing rules');

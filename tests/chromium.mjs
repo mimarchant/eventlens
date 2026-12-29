@@ -12,6 +12,7 @@ let context;
 try {
   context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
+    locale: 'en-US',
     executablePath: process.env.CHROMIUM_PATH,
     headless: true,
     args: ['--enable-unsafe-extension-debugging', '--disable-extensions-except=' + path, '--load-extension=' + path],
@@ -42,6 +43,7 @@ try {
       throw error;
     }
   }
+  const section = name => panel.getByRole('tab', { name, exact: true }).click();
   const click = name => panel.getByRole('button', { name, exact: true }).click();
   await activate(first);
   await click('Start recording');
@@ -102,7 +104,7 @@ try {
   await panel.locator('[data-provider=gtm]').click();
   await panel.getByLabel('Compare with').selectOption({ index: 1 });
   assert.match(await panel.locator('tbody').innerText(), /unchanged/);
-  await panel.locator('[data-provider=gtm]').click();
+  await section('Live');
   await click('GTM');
   assert.equal(await panel.locator('[data-provider=gtm]').count(), 1);
   assert.equal(await panel.locator('article').count(), 1);
@@ -126,6 +128,7 @@ try {
     /demo-user|example.invalid|email|G-DEMO|before_recording/);
   await click('Clear');
   await count(0);
+  await section('Live');
   await first.locator('#layer').click();
   await count(2);
   await click('Pause recording');
@@ -152,6 +155,7 @@ try {
   assert.equal(await panel.locator('tr.unchanged').count(), 2);
   await first.locator('#legacy').click();
   await count(102);
+  await section('Live');
   await panel.getByLabel('Repeats only').check();
   assert.equal(await panel.locator('article').count(), 1);
   await panel.getByLabel('Group within').selectOption('0');
@@ -175,9 +179,12 @@ try {
     return JSON.parse(await readFile(await download.path(), 'utf8'));
   }
   const validator = panel.locator('.validator');
-  await validator.locator('summary').click();
+  await section('Validator');
   await click('Create plan');
   await panel.getByLabel('Event name').fill('cotizacion_iniciada');
+  await section('Live');
+  await section('Validator');
+  assert.equal(await panel.getByLabel('Event name').inputValue(), 'cotizacion_iniciada');
   await click('Add property');
   await panel.getByLabel('Property name').fill('step');
   await panel.getByLabel('Expected type').selectOption('number');
@@ -215,15 +222,17 @@ try {
   await count(0);
   assert.equal(await validator.getByText('Ready', { exact: true }).count(), 4);
   const inspector = panel.locator('.flow');
-  await inspector.locator('summary').click();
+  await section('Flows');
   await click('From tracking plan');
   assert.equal(await inspector.locator('.edit-step').count(), 4);
   assert.equal(await inspector.getByLabel('Step 2 provider').inputValue(), 'gtm');
   await inspector.getByRole('button', { name: 'Cancel' }).click();
+  await section('Validator');
   await click('Edit plan');
   for (let i = 0; i < 4; i++) await validator.getByRole('button', { name: 'Remove event' }).first().click();
   await click('Remove plan and counts');
   await validator.getByText('Set up a plan').waitFor();
+  await section('Flows');
   await click('New flow');
   await inspector.getByLabel('Flow name').fill('New checkout');
   await inspector.getByLabel('Step 1 event').fill('one');
@@ -261,7 +270,7 @@ try {
   await inspector.getByText('Check event order').waitFor();
   await panel.reload();
   await count(0);
-  await inspector.locator('summary').click();
+  await section('Flows');
   await inspector.locator('.library select').selectOption('Insurance checkout');
   await click('Load flow');
   await click('Apply flow');
@@ -281,7 +290,7 @@ try {
   await count(0);
   const comparison = panel.locator('.comparison');
   const sessionName = comparison.getByLabel('Session name');
-  await comparison.locator('summary').first().click();
+  await section('Compare');
   for (const [name, button, size] of [['QA', '#baseline', 4], ['Production', '#candidate', 6]]) {
     await click('Start recording');
     await first.locator(button).click();
@@ -304,7 +313,7 @@ try {
   assert.doesNotMatch(JSON.stringify(savedSessions), /127\.0\.0\.1|pay-now|continue|new-checkout|demo-payment|timestamp|demo-user/);
   await panel.reload();
   await count(0);
-  await comparison.locator('summary').first().click();
+  await section('Compare');
   await comparison.getByText('2 changed', { exact: true }).waitFor();
   assert.equal(await comparison.locator('.difference').count(), 4);
   await comparison.getByLabel('Hide unchanged').uncheck();
@@ -329,6 +338,61 @@ try {
     await comparison.getByText('Deleted ' + name + '.', { exact: true }).waitFor();
   }
   assert.deepEqual(await panel.evaluate(() => chrome.storage.local.get('sessionComparisonsV1')), {});
+  await panel.setViewportSize({ width: 320, height: 780 });
+  await panel.getByTitle('Light mode', { exact: true }).click();
+  await panel.getByTitle('Change language', { exact: true }).click();
+  await panel.waitForFunction(async () => {
+    const prefs = await chrome.storage.local.get(['theme', 'language']);
+    return prefs.theme === 'light' && prefs.language === 'es';
+  });
+  await panel.reload();
+  await count(0);
+  await panel.getByText('Iniciar grabación', { exact: true }).waitFor();
+  assert.equal(await panel.locator('html').getAttribute('data-theme'), 'light');
+  for (const name of ['En vivo', 'Inspector', 'Validador', 'Flujos', 'Comparar']) {
+    await section(name);
+    assert.ok(await panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
+  }
+  await panel.keyboard.press('ArrowRight');
+  assert.equal(await panel.locator('[aria-selected=true]').innerText(), 'En vivo');
+  await panel.keyboard.press('3');
+  assert.equal(await panel.locator('[aria-selected=true]').innerText(), 'Validador');
+  await panel.keyboard.press('/');
+  await panel.keyboard.type('r123');
+  assert.equal(await panel.getByRole('searchbox').inputValue(), 'r123');
+  await panel.getByRole('searchbox').fill('');
+  await panel.getByTitle('Cambiar idioma').click();
+  await panel.getByTitle('Dark mode').click();
+  await section('Live');
+  await panel.keyboard.press('r');
+  await panel.getByRole('button', { name: 'Pause recording' }).waitFor();
+  const target = await panel.evaluate(async () => (await chrome.tabs.query({active:true, currentWindow:true}))[0].id);
+  async function badge(value) {
+    await panel.waitForFunction(async ([tabId, expected]) => (await chrome.action.getBadgeText({ tabId })) === expected, [target, value]);
+  }
+  await badge('0');
+  await first.locator('#legacy').click();
+  await count(1);
+  await badge('1');
+  const opening = context.waitForEvent('page');
+  await panel.getByTitle('Open in new tab').click();
+  const full = await opening;
+  await full.waitForURL('chrome-extension://' + id + '/sidepanel.html?source=' + target);
+  await full.bringToFront();
+  await full.getByText('legacy_quote', { exact: true }).waitFor();
+  await full.getByRole('button', { name: 'Pause recording' }).click();
+  await full.getByRole('button', { name: 'Start recording' }).waitFor();
+  await full.locator('button.event').click();
+  await full.getByRole('button', { name: 'Copy JSON' }).click();
+  await full.getByText('Copied to clipboard', { exact: true }).waitFor();
+  await full.getByRole('button', { name: 'Clear', exact: true }).click();
+  await badge('');
+  await full.getByTitle('Return to site').click();
+  await count(0);
+  await first.close();
+  await full.getByText(/Source tab closed/).waitFor();
+  await full.close();
+  console.log('Workspace passed: five tabs, drafts, shortcuts, Spanish, light mode, badge, standalone source binding and clipboard.');
   console.log('Session comparison passed: save, reload, compare, value and type changes, swap, private JSON and deletion.');
   console.log('Flow inspector passed: editor, saved templates, ordering, repeats, omissions, timing, export and reset.');
   console.log('Validator passed: editor, JSON round trip, invalid import, three providers, missing events, QA privacy and reset.');

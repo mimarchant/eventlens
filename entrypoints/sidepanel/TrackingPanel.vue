@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { download } from './download';
+import { t } from './i18n';
 import { computed, ref } from 'vue';
 import { labels, type Session } from '../../types/analytics';
 import { fieldTypes, type Plan, type Rule } from '../../types/tracking';
@@ -55,95 +56,91 @@ async function importPlan() {
 </script>
 
 <template>
-  <details class="validator">
-    <summary>
-      <b>Tracking validator</b>
+  <section class="validator">
+    <div class="heading">
+      <b>{{ t('Tracking validator') }}</b>
       <span v-if="result" class="totals" aria-live="polite">
-        {{ result.checked }} checked · {{ result.failed }} failed · {{ result.unseen }} not seen
+        {{ result.checked }} {{ t('checked') }} · {{ result.failed }} {{ t('failed') }} · {{ result.unseen }} {{ t('not seen') }}
       </span>
-      <span v-else>Set up a plan</span>
-    </summary>
-    <p v-if="error" role="alert">{{ error }}</p>
+      <span v-else>{{ t('Set up a plan') }}</span>
+    </div>
+    <p v-if="error" role="alert">{{ t(error) }}</p>
     <template v-if="!draft">
       <template v-if="result && plan">
         <div v-for="rule in result.events" :key="rule.provider + '/' + rule.name" class="rule">
           <div class="row">
             <b>{{ rule.name }}</b>
             <span class="badge" :class="{ bad: rule.failed || rule.status === 'Not seen', good: rule.status === 'Passed' }">
-              {{ rule.status }}
+              {{ t(rule.status) }}
             </span>
           </div>
-          <span :class="rule.provider">{{ labels[rule.provider] }}</span> · {{ rule.seen }} seen · {{ rule.failed }} failed
+          <span :class="rule.provider">{{ labels[rule.provider] }}</span> · {{ rule.seen }} {{ t('seen') }} · {{ rule.failed }} {{ t('failed') }}
           <div v-for="field in rule.fields" :key="field.key" class="field">
-            <b>{{ field.key }}</b> · expected {{ field.expected }}
+            <b>{{ field.key }}</b> · {{ t('expected') }} {{ t(field.expected) }}
             <div v-for="(count, kind) in field.observed" :key="kind" :class="kind === field.expected ? 'good' : 'bad'">
-              {{ kind }} × {{ count }}
+              {{ t(kind) }} × {{ count }}
             </div>
           </div>
         </div>
         <p v-if="plan.events.some(rule => rule.provider === 'gtm') && !session.includeLayer">
-          Enable GTM dataLayer before recording to check GTM rules.
+          {{ t('Enable GTM dataLayer before recording to check GTM rules.') }}
         </p>
-        <p>Counts include all matching captures since Apply or Clear. Pause to check for unseen events. Reports include rule names and counts only.</p>
+        <p>{{ t('Counts include all matching captures since Apply or Clear. Pause to check for unseen events. Reports include rule names and counts only.') }}</p>
         <div class="actions">
-          <button @click="download('eventlens-qa.json', result)">Export QA report</button>
-          <button @click="download('eventlens-plan.json', plan)">Export plan</button>
+          <button @click="download('eventlens-qa.json', result)">{{ t('Export QA report') }}</button>
+          <button @click="download('eventlens-plan.json', plan)">{{ t('Export plan') }}</button>
         </div>
       </template>
-      <p v-else>Check event names and required property types for this tab. Plans expire with the session. Export a plan to reuse it.</p>
-      <p v-if="session.recording">Pause recording to edit rules.</p>
+      <p v-else>{{ t('Check event names and required property types for this tab. Plans expire with the session. Export a plan to reuse it.') }}</p>
+      <p v-if="session.recording">{{ t('Pause recording to edit rules.') }}</p>
       <div class="actions">
-        <button :disabled="locked" @click="edit">{{ plan ? 'Edit plan' : 'Create plan' }}</button>
-        <button :disabled="locked" @click="file?.click()">Import plan</button>
-        <input ref="file" hidden type="file" accept=".json,application/json" aria-label="Plan JSON" @change="importPlan" />
+        <button :disabled="locked" @click="edit">{{ t(plan ? 'Edit plan' : 'Create plan') }}</button>
+        <button :disabled="locked" @click="file?.click()">{{ t('Import plan') }}</button>
+        <input ref="file" hidden type="file" accept=".json,application/json" :aria-label="t('Plan JSON')" @change="importPlan" />
       </div>
     </template>
     <template v-else>
-      <p>Match exact event names. All listed fields are required. Extra fields capture types only. Applying resets validation counts and checks future events.</p>
-      <p v-if="session.recording">Pause to apply changes. Recording still uses the saved rules.</p>
+      <p>{{ t('Match exact event names. All listed fields are required. Extra fields capture types only. Applying resets validation counts and checks future events.') }}</p>
+      <p v-if="session.recording">{{ t('Pause to apply changes. Recording still uses the saved rules.') }}</p>
       <fieldset v-for="(rule, i) in draft.events" :key="i" :disabled="locked">
-        <legend>Event {{ i + 1 }}</legend>
-        <label>Provider
+        <legend>{{ t('Event') }} {{ i + 1 }}</legend>
+        <label>{{ t('Provider') }}
           <select v-model="rule.provider">
             <option v-for="(name, id) in labels" :key="id" :value="id">{{ name }}</option>
           </select>
         </label>
-        <label>Event name<input v-model.trim="rule.name" maxlength="120" placeholder="begin_checkout" /></label>
+        <label>{{ t('Event name') }}<input v-model.trim="rule.name" maxlength="120" placeholder="begin_checkout" /></label>
         <div v-for="(field, j) in rule.fields" :key="j" class="editor-field">
-          <input v-model.trim="field.key" aria-label="Property name" maxlength="40" placeholder="Property" />
-          <select v-model="field.type" aria-label="Expected type">
-            <option v-for="kind in fieldTypes" :key="kind" :value="kind">{{ kind }}</option>
+          <input v-model.trim="field.key" :aria-label="t('Property name')" maxlength="40" :placeholder="t('Property')" />
+          <select v-model="field.type" :aria-label="t('Expected type')">
+            <option v-for="kind in fieldTypes" :key="kind" :value="kind">{{ t(kind) }}</option>
           </select>
-          <button :aria-label="'Remove property ' + (j + 1)" @click="rule.fields.splice(j, 1)">×</button>
+          <button :aria-label="t('Remove property') + ' ' + (j + 1)" @click="rule.fields.splice(j, 1)">×</button>
         </div>
         <div class="actions">
-          <button :disabled="rule.fields.length >= maxFields" @click="rule.fields.push({ key: '', type: 'string' })">Add property</button>
-          <button @click="draft.events.splice(i, 1)">Remove event</button>
+          <button :disabled="rule.fields.length >= maxFields" @click="rule.fields.push({ key: '', type: 'string' })">{{ t('Add property') }}</button>
+          <button @click="draft.events.splice(i, 1)">{{ t('Remove event') }}</button>
         </div>
       </fieldset>
       <div class="actions">
-        <button :disabled="locked || draft.events.length >= maxRules" @click="draft.events.push(blankRule())">Add event</button>
-        <button @click="draft = undefined; error = ''">Cancel</button>
-        <button v-if="draft.events.length" class="primary" :disabled="locked" @click="apply">Apply plan</button>
-        <button v-else-if="plan" :disabled="locked" @click="save(null).then(ok => { if (ok) draft = undefined })">Remove plan and counts</button>
+        <button :disabled="locked || draft.events.length >= maxRules" @click="draft.events.push(blankRule())">{{ t('Add event') }}</button>
+        <button @click="draft = undefined; error = ''">{{ t('Cancel') }}</button>
+        <button v-if="draft.events.length" class="primary" :disabled="locked" @click="apply">{{ t('Apply plan') }}</button>
+        <button v-else-if="plan" :disabled="locked" @click="save(null).then(ok => { if (ok) draft = undefined })">{{ t('Remove plan and counts') }}</button>
       </div>
     </template>
-  </details>
+  </section>
 </template>
 
 <style scoped>
-.validator { border: 1px solid #34405e; border-radius: 10px; margin-bottom: 14px; padding: 4px 10px; font-size: 12px; color: #becee8; }
-summary { color: #e0e8ff; }
-summary span { margin-left: 8px; color: #aabaf9; }
-.totals { display: block; margin: 4px 0 0 15px; }
-.rule, fieldset { min-width: 0; border: 1px solid #2b3650; background: #161f33; border-radius: 8px; margin: 8px 0; padding: 10px; overflow-wrap: anywhere; }
-.rule b, legend { color: #edf2ff; }
-.field { padding-top: 6px; border-top: 1px solid #303b56; margin-top: 6px; }
+.rule, fieldset { min-width: 0; border: 1px solid var(--line); background: var(--card); border-radius: 8px; margin: 8px 0; padding: 10px; overflow-wrap: anywhere; }
+.rule b, legend { color: var(--text); }
+.field { padding-top: 6px; border-top: 1px solid var(--line); margin-top: 6px; }
 .field div { display: inline-block; margin-right: 5px; }
 .field div:first-of-type { margin-left: 6px; }
 .badge { white-space: nowrap; }
-.bad { color: #ffbc93; }
-.good { color: #77e2cd; }
+.bad { color: var(--orange); }
+.good { color: var(--green); }
 p, label { display: block; margin: 8px 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .editor-field { display: grid; grid-template-columns: minmax(60px, 1fr) minmax(78px, auto) auto; gap: 4px; margin-top: 6px; }
